@@ -35,6 +35,8 @@ snap() {
 }
 snap 1-first 12
 snap 2-youtube 25 -open youtube
+# The same page with the Open App filter off, for comparison.
+snap 2b-unfiltered 20 -open youtube -filters '<dict><key>youtube.app</key><false/><key>youtube.shorts</key><false/></dict>'
 snap 3-menu 15 -open youtube -menu YES
 snap 4-home 5
 xcrun simctl ui "$device" appearance dark
