@@ -1,0 +1,1 @@
+YouTube and the other sites now fill the screen without a bottom browser bar. Swipe in from the right edge for filters and sites. Swipe in from the left edge to go back. Prefer a tap? Turn on Show menu button in Settings.

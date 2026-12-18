@@ -9,7 +9,6 @@ import WebKit
     private var settings: [String:Bool] = [:]
     private var adRules: WKContentRuleList?
     private var observations = [NSKeyValueObservation]()
-    @Published var progress = 0.0
     @Published var address = ""
     @Published var back = false
     @Published var forward = false
@@ -27,11 +26,11 @@ import WebKit
         config.userContentController = controller
         self.web = WKWebView(frame:.zero, configuration:config)
         super.init()
-        web.allowsBackForwardNavigationGestures = true
+        // The right edge is reserved for the site menu, even after going back.
+        web.allowsBackForwardNavigationGestures = false
         web.navigationDelegate = self
         web.uiDelegate = self
         observations = [
-            web.observe(\.estimatedProgress, options:[.new]) { [weak self] view, _ in self?.progress = view.estimatedProgress },
             web.observe(\.url, options:[.new]) { [weak self] view, _ in self?.address = view.url?.host ?? "" },
             web.observe(\.canGoBack, options:[.new]) { [weak self] view, _ in self?.back = view.canGoBack },
             web.observe(\.canGoForward, options:[.new]) { [weak self] view, _ in self?.forward = view.canGoForward }
@@ -83,7 +82,7 @@ import WebKit
         guard let url = action.request.url, url.scheme == "https", let host = url.host?.lowercased() else {
             decisionHandler(.cancel); return
         }
-        let permitted = host == site.root || host.hasSuffix("." + site.root) ||
+        let permitted = site.owns(host: host) ||
             ["accounts.google.com","consent.google.com","www.google.com","accountscenter.instagram.com","www.facebook.com","m.facebook.com","twitter.com","www.twitter.com","youtu.be"].contains(host)
         if !permitted {
             decisionHandler(.cancel)
@@ -105,9 +104,43 @@ import WebKit
 
 struct Page: UIViewRepresentable {
     let web: WKWebView
-    func makeUIView(context:Context) -> WKWebView { web }
-    func updateUIView(_ view:WKWebView,context:Context) {}
-    static func dismantleUIView(_ view:WKWebView,coordinator:()) {
+    let onGesture: (SiteGesture) -> Void
+
+    @MainActor final class Coordinator: NSObject {
+        var onGesture: (SiteGesture) -> Void
+        var edges: [UIScreenEdgePanGestureRecognizer] = []
+
+        init(onGesture: @escaping (SiteGesture) -> Void) { self.onGesture = onGesture }
+
+        @objc func swipe(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+            guard recognizer.state == .ended, let web = recognizer.view as? WKWebView else { return }
+            let delta = recognizer.translation(in: web)
+            if let action = SiteGesture.action(fromRight: recognizer.edges == .right,
+                                               dx: delta.x, dy: delta.y, canGoBack: web.canGoBack) {
+                onGesture(action)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onGesture: onGesture) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        for edge in [UIRectEdge.left, .right] {
+            let pan = UIScreenEdgePanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipe(_:)))
+            pan.edges = edge
+            web.addGestureRecognizer(pan)
+            web.scrollView.panGestureRecognizer.require(toFail: pan)
+            context.coordinator.edges.append(pan)
+        }
+        return web
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        context.coordinator.onGesture = onGesture
+    }
+
+    static func dismantleUIView(_ view:WKWebView,coordinator:Coordinator) {
+        for pan in coordinator.edges { view.removeGestureRecognizer(pan) }
         view.stopLoading()
         view.pauseAllMediaPlayback(completionHandler:nil)
     }

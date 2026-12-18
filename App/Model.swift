@@ -1,5 +1,18 @@
 import SwiftUI
 
+enum SiteGesture {
+    case menu, back, allSites
+
+    // Require a deliberate inward swipe. A vertical scroll near the edge
+    // or a drag that returns to its starting point should leave the page alone.
+    static func action(fromRight: Bool, dx: CGFloat, dy: CGFloat, canGoBack: Bool) -> SiteGesture? {
+        let inward = fromRight ? -dx : dx
+        guard inward >= 40, inward > abs(dy) else { return nil }
+        if fromRight { return .menu }
+        return canGoBack ? .back : .allSites
+    }
+}
+
 struct Site: Codable, Identifiable {
     struct Group: Codable {
         let name: String
@@ -15,6 +28,7 @@ struct Site: Codable, Identifiable {
     let links: [[String]]
     var rules: [Rule] { groups.flatMap(\.items) }
     var root: String { domain.split(separator: ".").suffix(2).joined(separator: ".") }
+    func owns(host: String) -> Bool { host == root || host.hasSuffix("." + root) }
     func url(_ path: String = "/") -> URL { URL(string: "https://" + domain + path)! }
     var symbol: String {
         switch id {

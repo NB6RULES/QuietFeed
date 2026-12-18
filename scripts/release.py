@@ -46,11 +46,13 @@ def catalog(ipa, version, history, build):
             assert package.getinfo(prefix + name).file_size > 0, name
         for name in ['Sites.json','AdRules.json']:
             assert json.loads(package.read(prefix + name)) == json.loads((ROOT / 'App' / name).read_text())
+    notes = ROOT / "notes" / f"{version}.txt"
+    description = notes.read_text().strip() if notes.is_file() else f'Quiet Feed {version} (build {build}). See GitHub Releases for details.'
     entry = {
         'version': version,
         'buildVersion': build,
         'date': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-        'localizedDescription': f'Quiet Feed {version} (build {build}). See GitHub Releases for details.',
+        'localizedDescription': description,
         'downloadURL': f'{BASE}/download/v{version}/QuietFeed.ipa',
         'size': ipa.stat().st_size,
         'sha256': hashlib.sha256(ipa.read_bytes()).hexdigest(),

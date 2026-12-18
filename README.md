@@ -16,7 +16,10 @@ You can also import the unsigned IPA directly into an existing sideloading setup
 
 ## Using the app
 
-- Use the sliders beside each site or in the browser toolbar to customise filters. Quick access opens YouTube or its Subscriptions page.
+- Swipe in from the **right edge** for filters, all sites, forward and reload. The menu opens over your current page. The website keeps the full display area between the iPhone’s safe margins.
+- Swipe in from the **left edge** to go back. At the first page, this returns to the site picker.
+- Prefer a tap? Turn on **Settings → Show menu button** for a small shortcut on the side. VoiceOver and Switch Control users get this shortcut automatically.
+- Use the sliders beside each site to customise filters before opening it. Quick access opens YouTube or its Subscriptions page.
 - Shorts and Reels filters start enabled. A shared YouTube Short opens in the standard video player. A direct Reel displays a pause screen that links to other parts of the site.
 - TikTok’s For You page, X’s Explore and trends, and Reddit’s Popular and All are hidden by default. Turn off any filter to restore that content.
 - Ad blocking combines WebKit request rules, sponsored-post detection and YouTube's own Skip button when available. Some ads will still appear. Feed controls depend on website markup and some English labels. They can miss posts or hide the wrong item.

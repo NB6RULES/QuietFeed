@@ -160,7 +160,7 @@
 
     if (parked) {
       title.textContent = blocked.label.replace(/^Hide /,'') + ' paused';
-      message.textContent = 'Use the filter button below to change what you see on '+site.name+'.';
+      message.textContent = 'Swipe in from the right edge and tap Filters to change what you see on '+site.name+'.';
       css.push('html,body{overflow:hidden!important}body{visibility:hidden!important}');
     }
     if (sheet) sheet.replaceSync(css.join('\n'));

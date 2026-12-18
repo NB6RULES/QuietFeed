@@ -168,47 +168,86 @@ struct FilterSheet: View {
 }
 
 struct Reader: View {
-    @StateObject private var browser:Browser
-    @EnvironmentObject private var choices:Choices
+    @StateObject private var browser: Browser
+    @EnvironmentObject private var choices: Choices
     @Environment(\.dismiss) private var dismiss
-    @State private var showFilters = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @AppStorage("showSiteMenuButton") private var showButton = false
+    @AppStorage("hasSeenSiteMenuTip") private var seenTip = false
+    @State private var showTip = false
+    @State private var showMenu = false
+    @State private var returnHome = false
 
-    init(site:Site,path:String = "/") {
+    init(site: Site, path: String = "/") {
         _browser = StateObject(wrappedValue:Browser(site:site,startURL:site.url(path)))
     }
 
+    private var needsButton: Bool {
+        showButton || voiceOver || UIAccessibility.isSwitchControlRunning
+    }
+
     var body: some View {
-        VStack(spacing:0) {
-            if browser.rulesFailed && choices.settings(for:browser.site)["ads"] == true {
-                Text("Network rules unavailable. Ad hiding is still on.").font(.caption).padding(6)
+        VStack(spacing: 0) {
+            // Identify a separate sign-in provider without putting an address
+            // field on the site itself.
+            if !browser.address.isEmpty && !browser.site.owns(host: browser.address) {
+                Label(browser.address, systemImage:"lock.fill")
+                    .font(.caption).padding(6).frame(maxWidth:.infinity).background(.thinMaterial)
             }
-            ZStack(alignment:.top) {
-                Page(web:browser.web)
-                if browser.progress < 1 && browser.progress > 0 { ProgressView(value:browser.progress) }
-                if let failure = browser.failure {
-                    VStack(spacing:15) {
-                        Image(systemName:"wifi.exclamationmark").font(.largeTitle)
-                        Text("Couldn’t open this page").font(.headline)
-                        Text(failure).font(.subheadline).multilineTextAlignment(.center)
-                        Button("Try again") { browser.reload() }.buttonStyle(.borderedProminent)
-                    }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(uiColor:.systemBackground))
+            Page(web:browser.web, onGesture:handle)
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .overlay {
+                    if let failure = browser.failure {
+                        VStack(spacing:15) {
+                            Image(systemName:"wifi.exclamationmark").font(.largeTitle)
+                            Text("Couldn’t open this page").font(.headline)
+                            Text(failure).font(.subheadline).multilineTextAlignment(.center)
+                            Button("Try again") { browser.reload() }.buttonStyle(.borderedProminent)
+                            Button("All sites") { dismiss() }
+                        }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(uiColor:.systemBackground))
+                    }
                 }
-            }
-            Divider()
-            HStack(spacing:0) {
-                control("square.grid.2x2","All sites") { dismiss() }
-                control("chevron.left","Back") { browser.web.goBack() }.disabled(!browser.back)
-                control("chevron.right","Forward") { browser.web.goForward() }.disabled(!browser.forward)
-                Text(browser.address.isEmpty ? browser.site.domain : browser.address).font(.caption).lineLimit(1)
-                    .truncationMode(.head).frame(maxWidth:.infinity)
-                control("arrow.clockwise","Reload") { browser.reload() }
-                control("slider.horizontal.3","Filters") { showFilters = true }
-            }.padding(.horizontal,5).padding(.vertical,3)
+                .overlay(alignment:.trailing) {
+                    if needsButton {
+                        Button { handle(.menu) } label: {
+                            Image(systemName:"ellipsis.circle.fill").font(.title2)
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(.primary)
+                                .background(.regularMaterial,in:Circle())
+                                .frame(width:44,height:44).contentShape(Rectangle())
+                        }.accessibilityLabel("Quiet Feed menu")
+                    } else if showTip {
+                        Button { handle(.menu) } label: {
+                            HStack(spacing:10) {
+                                Image(systemName:"arrow.left").foregroundColor(.sprout)
+                                Text("Swipe in from the right edge\nfor filters and sites")
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                            .padding(.horizontal,16).padding(.vertical,12)
+                            .background(Color.pine,in:RoundedRectangle(cornerRadius:18))
+                        }.padding(.trailing,10).transition(.opacity)
+                    }
+                }
         }
         .toolbar(.hidden,for:.navigationBar)
         .onAppear { browser.start(choices.settings(for:browser.site)) }
-        .sheet(isPresented:$showFilters,onDismiss:{ browser.configure(choices.settings(for:browser.site)) }) {
-            FilterSheet(site:browser.site)
+        .task {
+            guard !seenTip, !needsButton else { return }
+            do {
+                try await Task.sleep(nanoseconds:700_000_000)
+                guard !showMenu, !seenTip else { return }
+                withAnimation { showTip = true }
+                try await Task.sleep(nanoseconds:5_000_000_000)
+                seenTip = true
+                withAnimation { showTip = false }
+            } catch { showTip = false }
+        }
+        .sheet(isPresented:$showMenu,onDismiss:{
+            if returnHome { dismiss() }
+            else { browser.configure(choices.settings(for:browser.site)) }
+        }) {
+            SiteMenu(browser:browser, returnHome:$returnHome)
         }
         .alert("Open outside Quiet Feed?",isPresented:Binding(get:{ browser.external != nil },set:{ if !$0 { browser.external = nil } })) {
             if let url = browser.external { Link("Open link",destination:url) }
@@ -216,21 +255,93 @@ struct Reader: View {
         } message: { Text(browser.external?.host ?? "") }
     }
 
-    private func control(_ symbol:String,_ title:String,action:@escaping ()->Void) -> some View {
-        Button(action:action) {
-            Image(systemName:symbol).font(.system(size:18,weight:.medium)).frame(width:44,height:44).contentShape(Rectangle())
-        }.accessibilityLabel(title)
+    private func handle(_ action: SiteGesture) {
+        switch action {
+        case .menu:
+            seenTip = true
+            showTip = false
+            showMenu = true
+        case .back: browser.web.goBack()
+        case .allSites: dismiss()
+        }
+    }
+}
+
+struct SiteMenu: View {
+    @ObservedObject var browser: Browser
+    @Binding var returnHome: Bool
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var choices: Choices
+    @State private var filters = false
+    @State private var detent: PresentationDetent = .medium
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { filters = true } label: {
+                        Label("Filters",systemImage:"slider.horizontal.3")
+                    }
+                    Button {
+                        returnHome = true
+                        dismiss()
+                    } label: {
+                        Label("All sites",systemImage:"square.grid.2x2")
+                    }
+                } footer: {
+                    if browser.rulesFailed && choices.settings(for:browser.site)["ads"] == true {
+                        Text("Network rules unavailable. Ad hiding is still on.")
+                    }
+                }
+                Section {
+                    HStack {
+                        command("Back","chevron.left") { browser.web.goBack() }.disabled(!browser.back)
+                        command("Forward","chevron.right") { browser.web.goForward() }.disabled(!browser.forward)
+                        command("Reload","arrow.clockwise") { browser.reload() }
+                    }.buttonStyle(.borderless)
+                }
+            }
+            .navigationTitle(browser.site.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium,.large], selection:$detent)
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented:$filters,onDismiss:{
+            browser.configure(choices.settings(for:browser.site))
+            dismiss()
+        }) {
+            FilterSheet(site:browser.site)
+        }
+    }
+
+    private func command(_ title:String,_ icon:String, action:@escaping () -> Void) -> some View {
+        Button {
+            action()
+            dismiss()
+        } label: {
+            VStack(spacing:6) {
+                Image(systemName:icon).font(.headline)
+                Text(title).font(.caption)
+            }.frame(maxWidth:.infinity,minHeight:52).contentShape(Rectangle())
+        }
     }
 }
 
 struct SettingsView: View {
     @EnvironmentObject var updates:Updates
     @State private var clear = false
+    @AppStorage("showSiteMenuButton") private var showButton = false
     @State private var copied = false
     @State private var selected:Site?
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Show menu button",isOn:$showButton).tint(.leaf)
+            } header: { Text("Navigation") } footer: {
+                Text("Swipe in from the right edge for filters and sites. Swipe in from the left edge to go back. Turn this on to keep a small menu button at the side.")
+            }
             Section("Filters") {
                 ForEach(Site.all) { site in
                     Button { selected = site } label: {

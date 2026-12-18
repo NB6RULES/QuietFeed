@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check version comparisons
+      - name: Check edge gestures and version comparisons
         run: |
           xcrun swiftc -parse-as-library App/Model.swift tests/Versions.swift -o "$RUNNER_TEMP/version-tests"
           "$RUNNER_TEMP/version-tests"
@@ -54,7 +54,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          description=$(jq -r '.apps[0].versions[0].localizedDescription' source.json)
           gh release create "v$VERSION" QuietFeed.ipa source.json \
             --target "$GITHUB_SHA" --title "Quiet Feed $VERSION" --latest \
-            --notes "Build $GITHUB_RUN_NUMBER for iOS 16+. Sign the IPA with AltStore Classic or SideStore. Source URL https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json" \
+            --notes "$description Build $GITHUB_RUN_NUMBER for iOS 16+. Sign the IPA with AltStore Classic or SideStore. Source URL https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json" \
             --generate-notes
