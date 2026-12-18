@@ -6,7 +6,15 @@ id=com.nb6rules.quietfeed
 mkdir -p shots
 xcodebuild -quiet -project QuietFeed.xcodeproj -target QuietFeed -sdk iphonesimulator -configuration Release \
   CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=NO ARCHS=arm64 CONFIGURATION_BUILD_DIR="$PWD/build/sim" build
-device=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] \(' | grep -oE '[0-9A-F-]{36}')
+# Use the newest installed iOS. Some older simulators lack Apple's WebKit Swift library.
+xcrun simctl list runtimes | grep iOS
+device=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+found = [(tuple(map(int, name.split("iOS-")[1].split("-"))), d["name"], d["udid"])
+         for name, devices in json.load(sys.stdin)["devices"].items() if "iOS-" in name
+         for d in devices if d["name"].startswith("iPhone")]
+newest = max(found)[0]
+print(sorted(d for d in found if d[0] == newest)[0][2])')
 xcrun simctl boot "$device"; xcrun simctl bootstatus "$device"
 xcrun simctl install "$device" build/sim/QuietFeed.app
 snap() {
