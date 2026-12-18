@@ -9,7 +9,18 @@ xcodebuild -quiet -project QuietFeed.xcodeproj -target QuietFeed -sdk iphonesimu
 device=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[67] \(' | grep -oE '[0-9A-F-]{36}')
 xcrun simctl boot "$device"; xcrun simctl bootstatus "$device"
 xcrun simctl install "$device" build/sim/QuietFeed.app
-snap() { name=$1; wait=$2; shift 2; xcrun simctl launch --terminate-running-process "$device" $id "$@"; sleep "$wait"; xcrun simctl io "$device" screenshot "shots/$name.png"; }
+snap() {
+  name=$1; wait=$2; shift 2
+  xcrun simctl terminate "$device" $id 2>/dev/null || true
+  # A freshly booted simulator sometimes refuses the first launches.
+  for try in 1 2 3 4 5; do
+    sleep 4
+    xcrun simctl launch "$device" $id "$@" && break
+    [ "$try" = 5 ] && exit 1
+  done
+  sleep "$wait"
+  xcrun simctl io "$device" screenshot "shots/$name.png"
+}
 snap 1-first 12
 snap 2-youtube 25 -open youtube
 snap 3-menu 15 -open youtube -menu YES
