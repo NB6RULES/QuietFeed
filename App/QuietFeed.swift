@@ -1,0 +1,270 @@
+import SwiftUI
+import WebKit
+
+extension Color {
+    static let pine = Color(red:0.045, green:0.225, blue:0.194)
+    static let sprout = Color(red:0.73, green:0.97, blue:0.78)
+    static let leaf = Color(red:0.08, green:0.56, blue:0.45)
+}
+
+@main
+struct QuietFeedApp: App {
+    @StateObject private var choices = Choices()
+    @StateObject private var updates = Updates()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            Home()
+                .environmentObject(choices)
+                .environmentObject(updates)
+                .tint(.leaf)
+                .task { await updates.check() }
+                .onChange(of:phase) { value in
+                    if value == .active { Task { await updates.check() } }
+                }
+                .alert(item:$updates.notice) { item in
+                    if item.available {
+                        return Alert(title:Text(item.title),message:Text(item.text),
+                          primaryButton:.default(Text("View release")) { UIApplication.shared.open(Distribution.release) },
+                          secondaryButton:.cancel(Text("Later")))
+                    }
+                    return Alert(title:Text(item.title),message:Text(item.text),dismissButton:.default(Text("OK")))
+                }
+        }
+    }
+}
+
+struct Home: View {
+    @EnvironmentObject var choices: Choices
+    private let youtube = Site.all[0]
+    @State private var selected: Site?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:18) {
+                    HStack(spacing:12) {
+                        Image("Mark").resizable().frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:13))
+                        Text("Quiet Feed").font(.system(size:29,weight:.bold,design:.rounded)).tracking(-1)
+                        Spacer()
+                        NavigationLink { SettingsView() } label: {
+                            Image(systemName:"gearshape").font(.title3).frame(width:44,height:44).background(Color(uiColor:.secondarySystemGroupedBackground),in:Circle())
+                        }.accessibilityLabel("Settings")
+                    }
+                    hero
+                    Text("More sites").font(.title3.bold()).padding(.top,6)
+                    VStack(spacing:0) {
+                        ForEach(Array(Site.all.dropFirst())) { site in
+                            HStack(spacing:0) {
+                                NavigationLink { Reader(site:site) } label: {
+                                    HStack(spacing:13) {
+                                        Image(systemName:site.symbol).font(.title3).foregroundColor(site.color)
+                                            .frame(width:43,height:43).background(site.color.opacity(0.10),in:RoundedRectangle(cornerRadius:13))
+                                        VStack(alignment:.leading,spacing:3) {
+                                            Text(site.name).font(.headline)
+                                            Text(summary(site)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                                        }
+                                        Spacer()
+                                    }.padding(.vertical,13).contentShape(Rectangle())
+                                }
+                                filterButton(site)
+                            }
+                            if site.id != Site.all.last?.id { Divider().padding(.leading,56) }
+                        }
+                    }.padding(.horizontal,15).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:23))
+                    Text("Quiet Feed \(Distribution.version)  ·  Build \(Distribution.build)").font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity)
+                }.padding(.horizontal,18).padding(.vertical,16)
+            }
+            .background((scheme == .dark ? Color(uiColor:.systemGroupedBackground) : Color(red:0.94,green:0.96,blue:0.95)).ignoresSafeArea())
+            .buttonStyle(.plain)
+            .toolbar(.hidden,for:.navigationBar)
+            .sheet(item:$selected) { site in FilterSheet(site:site) }
+        }
+    }
+
+    private func summary(_ site:Site) -> String {
+        let p = choices.settings(for:site)
+        let count = p.values.filter { $0 }.count
+        if count == 0 { return "No filters active" }
+        let labels = [("reels","Reels hidden"),("shorts","Shorts hidden"),("foryou","For You hidden"),("explore","Explore hidden"),("popular","Popular hidden"),("home","Home hidden")]
+        if let active = labels.first(where:{ p[$0.0] == true }) {
+            return active.1 + (p["ads"] == true ? " · Ad blocker on" : "")
+        }
+        return count == 1 ? "1 active filter" : "\(count) active filters"
+    }
+
+    private func filterButton(_ site:Site) -> some View {
+        Button { selected = site } label: {
+            Image(systemName:"slider.horizontal.3").font(.system(size:18,weight:.medium))
+                .frame(width:44,height:44).contentShape(Rectangle())
+        }.accessibilityLabel("\(site.name) filters")
+    }
+
+    private var hero: some View {
+        VStack(alignment:.leading,spacing:18) {
+            HStack {
+                Text("QUICK ACCESS").font(.caption.bold()).tracking(1.5).foregroundColor(.sprout)
+                Spacer()
+                filterButton(youtube).background(Color.white.opacity(0.12),in:Circle())
+            }
+            NavigationLink { Reader(site:youtube) } label: {
+                VStack(alignment:.leading,spacing:5) {
+                    HStack(spacing:10) {
+                        Image(systemName:"play.rectangle.fill").foregroundColor(.sprout)
+                        Text("YouTube").tracking(-0.8)
+                        Spacer()
+                        Image(systemName:"arrow.up.right").font(.title3)
+                    }.font(.system(size:29,weight:.bold))
+                    Text(summary(youtube)).font(.subheadline).foregroundColor(.white.opacity(0.85))
+                }.contentShape(Rectangle())
+            }
+            NavigationLink { Reader(site:youtube,path:"/feed/subscriptions") } label: {
+                Label("Subscriptions",systemImage:"rectangle.stack.fill").font(.headline)
+                    .frame(maxWidth:.infinity,minHeight:48).foregroundColor(.pine).background(Color.sprout,in:Capsule())
+            }
+        }.padding(20).foregroundColor(.white)
+        .background {
+            ZStack {
+                LinearGradient(colors:[.pine,Color(red:0.04,green:0.33,blue:0.29)],startPoint:.leading,endPoint:.trailing)
+                ForEach(0..<5,id:\.self) { i in
+                    Circle().stroke(Color.sprout.opacity(0.12),lineWidth:1.5).scaleEffect(0.50 + CGFloat(i)*0.20).offset(x:136,y:5)
+                }
+            }
+        }.clipShape(RoundedRectangle(cornerRadius:26))
+    }
+}
+
+struct FilterSheet: View {
+    let site:Site
+    @EnvironmentObject var choices:Choices
+    @Environment(\.dismiss) var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ForEach(site.groups,id:\.name) { group in
+                    Section(group.name) {
+                        ForEach(group.items) { item in
+                            Toggle(isOn:choices.binding(site,item)) {
+                                VStack(alignment:.leading,spacing:4) {
+                                    Text(item.label)
+                                    if !item.note.isEmpty { Text(item.note).font(.caption).foregroundStyle(.secondary) }
+                                }.padding(.vertical,3)
+                            }.tint(.leaf)
+                        }
+                    }
+                }
+                Section {
+                    Button("Restore \(site.name) defaults") { choices.reset(site) }
+                } footer: {
+                    Text("Changes are saved on this iPhone. Reload the site to reapply network rules. Some video ads can still play.")
+                }
+            }.navigationTitle(site.name + " filters").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
+        }.presentationDragIndicator(.visible)
+    }
+}
+
+struct Reader: View {
+    @StateObject private var browser:Browser
+    @EnvironmentObject private var choices:Choices
+    @Environment(\.dismiss) private var dismiss
+    @State private var showFilters = false
+
+    init(site:Site,path:String = "/") {
+        _browser = StateObject(wrappedValue:Browser(site:site,startURL:site.url(path)))
+    }
+
+    var body: some View {
+        VStack(spacing:0) {
+            if browser.rulesFailed && choices.settings(for:browser.site)["ads"] == true {
+                Text("Network rules unavailable. Ad hiding is still on.").font(.caption).padding(6)
+            }
+            ZStack(alignment:.top) {
+                Page(web:browser.web)
+                if browser.progress < 1 && browser.progress > 0 { ProgressView(value:browser.progress) }
+                if let failure = browser.failure {
+                    VStack(spacing:15) {
+                        Image(systemName:"wifi.exclamationmark").font(.largeTitle)
+                        Text("Couldn’t open this page").font(.headline)
+                        Text(failure).font(.subheadline).multilineTextAlignment(.center)
+                        Button("Try again") { browser.reload() }.buttonStyle(.borderedProminent)
+                    }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(uiColor:.systemBackground))
+                }
+            }
+            Divider()
+            HStack(spacing:0) {
+                control("square.grid.2x2","All sites") { dismiss() }
+                control("chevron.left","Back") { browser.web.goBack() }.disabled(!browser.back)
+                control("chevron.right","Forward") { browser.web.goForward() }.disabled(!browser.forward)
+                Text(browser.address.isEmpty ? browser.site.domain : browser.address).font(.caption).lineLimit(1)
+                    .truncationMode(.head).frame(maxWidth:.infinity)
+                control("arrow.clockwise","Reload") { browser.reload() }
+                control("slider.horizontal.3","Filters") { showFilters = true }
+            }.padding(.horizontal,5).padding(.vertical,3)
+        }
+        .toolbar(.hidden,for:.navigationBar)
+        .onAppear { browser.start(choices.settings(for:browser.site)) }
+        .sheet(isPresented:$showFilters,onDismiss:{ browser.configure(choices.settings(for:browser.site)) }) {
+            FilterSheet(site:browser.site)
+        }
+        .alert("Open outside Quiet Feed?",isPresented:Binding(get:{ browser.external != nil },set:{ if !$0 { browser.external = nil } })) {
+            if let url = browser.external { Link("Open link",destination:url) }
+            Button("Cancel",role:.cancel) {}
+        } message: { Text(browser.external?.host ?? "") }
+    }
+
+    private func control(_ symbol:String,_ title:String,action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.system(size:18,weight:.medium)).frame(width:44,height:44).contentShape(Rectangle())
+        }.accessibilityLabel(title)
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject var updates:Updates
+    @State private var clear = false
+    @State private var copied = false
+    @State private var selected:Site?
+
+    var body: some View {
+        Form {
+            Section("Filters") {
+                ForEach(Site.all) { site in
+                    Button { selected = site } label: {
+                        HStack {
+                            Label(site.name,systemImage:site.symbol).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName:"slider.horizontal.3")
+                        }
+                    }
+                }
+            }
+            Section {
+                LabeledContent("Version",value:Distribution.version)
+                LabeledContent("Build",value:Distribution.build)
+                Button(updates.checking ? "Checking…" : "Check for updates") { Task { await updates.check(manual:true) } }.disabled(updates.checking)
+                Button(copied ? "Source URL copied" : "Copy AltStore / SideStore source") {
+                    UIPasteboard.general.string = Distribution.source.absoluteString
+                    copied = true
+                }
+                Link("GitHub releases",destination:Distribution.release)
+            } header: { Text("Quiet Feed") } footer: {
+                Text("Quiet Feed checks GitHub for updates when you open the app, at most once per hour. Use your signing app to install updates.")
+            }
+            Section {
+                Button("Clear website data",role:.destructive) { clear = true }
+            } footer: {
+                Text("Websites manage sign-in inside the browser. Some may restrict embedded sign-in. Clearing website data signs you out of all sites and keeps your filters.")
+            }
+        }.navigationTitle("Settings").toolbar(.visible,for:.navigationBar)
+        .sheet(item:$selected) { FilterSheet(site:$0) }
+        .confirmationDialog("Clear cookies and site data for every site?",isPresented:$clear,titleVisibility:.visible) {
+            Button("Clear and sign out",role:.destructive) {
+                WKWebsiteDataStore.default().removeData(ofTypes:WKWebsiteDataStore.allWebsiteDataTypes(),modifiedSince:.distantPast) {}
+            }
+        }
+    }
+}

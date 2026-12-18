@@ -1,0 +1,433 @@
+[
+  {
+    "id": "youtube",
+    "name": "YouTube",
+    "domain": "m.youtube.com",
+    "links": [
+      [
+        "Subscriptions",
+        "/feed/subscriptions"
+      ],
+      [
+        "Library",
+        "/feed/you"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "ytm-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-display-ad-renderer,ytm-in-feed-ad-layout-renderer,ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-companion-slot-renderer,ytd-banner-promo-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,.ytp-ad-image-overlay,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-ad-slot-renderer)",
+            "note": "Block known ad networks and hide sponsored posts"
+          },
+          {
+            "id": "skip",
+            "label": "Skip video ads",
+            "on": true,
+            "css": "",
+            "note": "Only when YouTube offers a Skip button"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "shorts",
+            "label": "Hide Shorts",
+            "on": true,
+            "css": "ytm-reel-shelf-renderer,ytd-reel-shelf-renderer,ytm-reel-item-renderer,ytd-reel-item-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,ytd-shorts,ytm-pivot-bar-item-renderer:has(a[href^=\"/shorts\"]),ytm-pivot-bar-item-renderer:has([aria-label=\"Shorts\" i]),[data-tab-identifier=\"FEshorts\"],[tab-identifier=\"FEshorts\"],a[href^=\"/shorts\"],a[href^=\"https://www.youtube.com/shorts/\"],a[href^=\"https://m.youtube.com/shorts/\"],:is(ytd-rich-section-renderer,ytm-rich-section-renderer,ytd-rich-item-renderer,ytm-rich-item-renderer,ytd-grid-video-renderer,ytd-video-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer,yt-tab-shape,ytm-tab-renderer):has(a[href^=\"/shorts\"]),ytd-rich-shelf-renderer[is-shorts],[role=\"tab\"][aria-label=\"Shorts\" i]",
+            "path": "^\\/shorts(?:\\/|$)",
+            "note": "Open shared Shorts in the regular player"
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "ytm-browse,ytm-rich-grid-renderer,ytd-browse[page-subtype=\"home\"],#contents.ytd-rich-grid-renderer",
+            "path": "^\\/$",
+            "note": ""
+          },
+          {
+            "id": "related",
+            "label": "Hide recommendations",
+            "on": false,
+            "css": "#related,ytd-watch-next-secondary-results-renderer,ytm-watch-next-secondary-results-renderer,ytm-item-section-renderer[section-identifier=\"related-items\"],ytm-watch :is(ytm-compact-video-renderer,ytm-video-with-context-renderer,ytm-rich-grid-renderer,yt-lockup-view-model),ytm-single-column-watch-next-results-renderer :is(ytm-compact-video-renderer,ytm-video-with-context-renderer,yt-lockup-view-model)",
+            "note": "Below or beside the video you’re watching"
+          },
+          {
+            "id": "trending",
+            "label": "Hide Explore and Trending",
+            "on": false,
+            "css": "a[href^=\"/feed/trending\"],a[href^=\"/feed/explore\"],[aria-label=\"Explore\" i]:is(button,a)",
+            "path": "^\\/feed\\/(?:trending|explore)(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "limit",
+            "label": "Limit endless scrolling",
+            "on": false,
+            "css": "ytd-continuation-item-renderer,ytm-continuation-item-renderer,ytm-continuation-item-renderer-v2,ytm-infinite-scroll-continuation-renderer",
+            "note": "Hide load triggers in feeds and search where available"
+          }
+        ]
+      },
+      {
+        "name": "Watching",
+        "items": [
+          {
+            "id": "comments",
+            "label": "Hide comments",
+            "on": false,
+            "css": "ytd-comments,ytm-comments-entry-point-header-renderer,ytm-comments-section-renderer,ytm-comment-thread-renderer,ytm-item-section-renderer[section-identifier=\"comment-item-section\"],#comments,ytd-engagement-panel-section-list-renderer[target-id*=\"comments\"]",
+            "note": ""
+          },
+          {
+            "id": "autoplay",
+            "label": "Turn off autoplay",
+            "on": false,
+            "css": "",
+            "note": "Switch off YouTube’s next video control when available"
+          },
+          {
+            "id": "ends",
+            "label": "Hide end screens",
+            "on": false,
+            "css": ".ytp-ce-element,.ytp-endscreen-content,.ytp-videowall-still,.ytp-cards-teaser,ytm-endscreen-renderer,.ytp-upnext",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "instagram",
+    "name": "Instagram",
+    "domain": "www.instagram.com",
+    "links": [
+      [
+        "Messages",
+        "/direct/inbox/"
+      ],
+      [
+        "Home",
+        "/"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "article:has(a[href*=\"facebook.com/ads/\"]),article:has([aria-label=\"Sponsored\" i])",
+            "note": "Block known ad networks and hide sponsored posts"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "reels",
+            "label": "Hide Reels",
+            "on": true,
+            "css": "a:is([href^=\"/reel/\"],[href^=\"/reels/\"],[href=\"/reels\"],[href^=\"/reels?\"],[aria-label=\"Reels\" i]),[role=\"tab\"][aria-label=\"Reels\" i],a[href^=\"https://www.instagram.com/reel/\"],article:has(a[href^=\"/reel/\"] video),article:has(header a[href^=\"/reel/\"]),article:has(a[href^=\"/reel/\"] time),[role=\"tab\"]:has(a[href$=\"/reels/\"]),a[href$=\"/reels/\"],a:has(svg[aria-label=\"Reels\" i])",
+            "path": "^\\/(?:[^/]+\\/)?reels?(?:\\/|$)",
+            "note": "Also pause direct links to Reels"
+          },
+          {
+            "id": "explore",
+            "label": "Hide Explore",
+            "on": false,
+            "css": "a[href=\"/explore/\"],a[href=\"/explore\"],a:has(svg[aria-label=\"Explore\" i])",
+            "path": "^\\/explore\\/?$",
+            "note": ""
+          },
+          {
+            "id": "stories",
+            "label": "Hide Stories",
+            "on": false,
+            "css": "a[href^=\"/stories/\"],[aria-label=\"Stories\" i]:is(div,section,nav,ul)",
+            "path": "^\\/stories\\/",
+            "note": ""
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "main article,[role=\"main\"] article,main [role=\"feed\"]",
+            "path": "^\\/$",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "facebook",
+    "name": "Facebook",
+    "domain": "m.facebook.com",
+    "links": [
+      [
+        "Friends",
+        "/friends/"
+      ],
+      [
+        "Home",
+        "/"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "[data-pagelet^=\"RightRail\"] [aria-label=\"Sponsored\" i],[data-ad-preview=\"message\"] ~ [data-ad-rendering-role=\"sponsor\"],[data-sigil~=\"m-feed-ads\"]",
+            "note": "Block known ad networks and hide sponsored posts"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "reels",
+            "label": "Hide Reels",
+            "on": true,
+            "css": "a:is([href^=\"/reel/\"],[href^=\"/reels/\"],[href=\"/reels\"],[href^=\"/reels?\"],[aria-label=\"Reels\" i]),[role=\"tab\"][aria-label=\"Reels\" i],a[href^=\"https://www.facebook.com/reel/\"],a[href^=\"https://m.facebook.com/reel/\"],[role=\"region\"][aria-label=\"Reels\" i],[data-pagelet*=\"Reels\"],[data-sigil~=\"reels-unit\"]",
+            "path": "^\\/(?:[^/]+\\/)?reels?(?:\\/|$)",
+            "note": "Also pause direct links to Reels"
+          },
+          {
+            "id": "stories",
+            "label": "Hide Stories",
+            "on": false,
+            "css": "a[href^=\"/stories/\"],[aria-label=\"Stories\" i]:is(div,section,nav,ul),[data-pagelet*=\"Stories\"]",
+            "path": "^\\/stories\\/",
+            "note": ""
+          },
+          {
+            "id": "watch",
+            "label": "Hide Watch and video feeds",
+            "on": false,
+            "css": "a[href=\"/watch/\"],a[href=\"/video/\"],a[aria-label=\"Watch\" i]",
+            "path": "^\\/(watch|video)\\/?$",
+            "note": ""
+          },
+          {
+            "id": "market",
+            "label": "Hide Marketplace",
+            "on": false,
+            "css": "a[href^=\"/marketplace\"],[aria-label=\"Marketplace\" i][role=\"tab\"]",
+            "path": "^\\/marketplace(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "[role=\"feed\"],[data-pagelet*=\"FeedUnit\"],#m_news_feed_stream,[data-sigil~=\"m-feed-story\"]",
+            "path": "^\\/(?:home\\.php)?$",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tiktok",
+    "name": "TikTok",
+    "domain": "www.tiktok.com",
+    "links": [
+      [
+        "Following",
+        "/following"
+      ],
+      [
+        "Search",
+        "/search"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "[data-e2e=\"ad-container\"],[data-e2e=\"feed-ad\"],[data-e2e=\"recommend-list-item-container\"]:has([data-e2e=\"video-ad-label\"])",
+            "note": "Block known ad networks and hide sponsored posts"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "foryou",
+            "label": "Hide For You",
+            "on": true,
+            "css": "a[data-e2e=\"nav-foryou\"],[data-e2e=\"nav-foryou\"],a[href=\"/foryou\"]",
+            "path": "^\\/(?:foryou\\/?)?$",
+            "note": "Keep Following and individual video links"
+          },
+          {
+            "id": "explore",
+            "label": "Hide Explore",
+            "on": false,
+            "css": "a[href^=\"/explore\"],[data-e2e=\"nav-explore\"]",
+            "path": "^\\/explore(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "live",
+            "label": "Hide LIVE",
+            "on": false,
+            "css": "a[href^=\"/live\"],a[href$=\"/live\"],[data-e2e=\"nav-live\"]",
+            "path": "^\\/(?:@[^/]+\\/)?live(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "comments",
+            "label": "Hide comments",
+            "on": false,
+            "css": "[data-e2e=\"comment-list\"],[data-e2e=\"comment-icon\"],[data-e2e=\"browse-comment-list\"]",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "x",
+    "name": "X",
+    "domain": "x.com",
+    "links": [
+      [
+        "Messages",
+        "/messages"
+      ],
+      [
+        "Lists",
+        "/i/lists"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "[data-testid=\"placementTracking\"],[data-testid=\"cellInnerDiv\"]:has([data-testid=\"placementTracking\"]),[data-testid=\"promotedIndicator\"]",
+            "note": "Block known ad networks and hide sponsored posts"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "explore",
+            "label": "Hide Explore and trends",
+            "on": true,
+            "css": "a[href=\"/explore\"],[data-testid=\"trend\"],[aria-label=\"Timeline: Trending now\" i],[data-testid=\"AppTabBar_Explore_Link\"]",
+            "path": "^\\/explore(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "suggest",
+            "label": "Hide follow suggestions",
+            "on": false,
+            "css": "aside[aria-label*=\"follow\" i],[data-testid=\"UserCell\"] button[data-testid$=\"-follow\"]",
+            "note": "In the sidebar and home timeline"
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "[data-testid=\"primaryColumn\"] section[role=\"region\"],[aria-label^=\"Timeline: Home\" i]",
+            "path": "^\\/(?:home\\/?)?$",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reddit",
+    "name": "Reddit",
+    "domain": "www.reddit.com",
+    "links": [
+      [
+        "Saved",
+        "/user/me/saved/"
+      ],
+      [
+        "Messages",
+        "/message/inbox/"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Advertising",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "shreddit-ad-post,shreddit-comments-page-ad,shreddit-dynamic-ad-link,.thing.promoted,.promotedlink,[data-promoted=\"true\"],[data-testid=\"promoted-post\"],[slot=\"ad-unit\"],[id^=\"t3_\"][promoted]",
+            "note": "Block known ad networks and hide sponsored posts"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "popular",
+            "label": "Hide Popular and All",
+            "on": true,
+            "css": "a[href=\"/r/popular/\"],a[href=\"/r/popular\"],a[href=\"/r/all/\"],a[href=\"/r/all\"]",
+            "path": "^\\/r\\/(?:popular|all)(?:\\/|$)",
+            "note": ""
+          },
+          {
+            "id": "trending",
+            "label": "Hide trending topics",
+            "on": false,
+            "css": "reddit-trending-carousel,shreddit-trending-carousel,[data-testid=\"trending-carousel\"],[aria-label=\"Trending today\" i]",
+            "note": ""
+          },
+          {
+            "id": "comments",
+            "label": "Hide comments",
+            "on": false,
+            "css": "shreddit-comment-tree,.commentarea,[data-testid=\"comments-page-comments\"]",
+            "note": ""
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "shreddit-feed,#siteTable,.ListingLayout-outerContainer",
+            "path": "^\\/$",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  }
+]

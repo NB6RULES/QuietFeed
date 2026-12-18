@@ -1,0 +1,60 @@
+name: Build and publish iPhone app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quietfeed-ios-release
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps webkit
+          node tests/filters.cjs
+          python3 tests/release.py
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version comparisons
+        run: |
+          xcrun swiftc -parse-as-library App/Model.swift tests/Versions.swift -o "$RUNNER_TEMP/version-tests"
+          "$RUNNER_TEMP/version-tests"
+      - name: Select the next release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
+          if [ -n "$current" ]; then
+            gh release download "$current" --pattern source.json --output previous.json
+          fi
+          echo "VERSION=$(python3 scripts/release.py next)" >> "$GITHUB_ENV"
+      - name: Build and verify IPA and source.json
+        run: scripts/build.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+      - name: Publish direct downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" QuietFeed.ipa source.json \
+            --target "$GITHUB_SHA" --title "Quiet Feed $VERSION" --latest \
+            --notes "Build $GITHUB_RUN_NUMBER for iOS 16+. Sign the IPA with AltStore Classic or SideStore. Source URL https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json" \
+            --generate-notes

@@ -1,0 +1,223 @@
+// This function runs only in WKContentWorld.defaultClient, in the main frame.
+// Configuration is supplied by the native app, never read from the website.
+(async function start(site, prefsForSite) {
+  'use strict';
+  const current = site.id;
+  const domain = site.domain.split('.').slice(-2).join('.');
+  if (self !== top || location.protocol !== 'https:' ||
+      !(location.hostname === domain || location.hostname.endsWith('.' + domain))) return;
+  if (!document.documentElement) await new Promise(done => document.addEventListener('DOMContentLoaded',done,{once:true}));
+  const prefs = {[current]:prefsForSite};
+  const allRules = site.groups.flatMap(group => group.items);
+  for (const rule of allRules) if (rule.path) rule.path = new RegExp(rule.path, 'i');
+  const commonAds = 'iframe[src*=".doubleclick.net/"],iframe[src*=".googlesyndication.com/"],ins.adsbygoogle,[id^="div-gpt-ad-"]';
+  const host = document.createElement('div');
+  const style = document.createElement('style');
+  // A constructed sheet remains usable on sites with a strict inline style policy.
+  let sheet;
+  try {
+    sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch { sheet = null; }
+  const shadow = host.attachShadow({mode:'open'});
+  const guard = document.createElement('div');
+  const title = document.createElement('h1');
+  const message = document.createElement('p');
+  const skin = document.createElement('style');
+  skin.textContent = `
+    :host{all:initial}
+    div{position:fixed;inset:0;z-index:2147483647;background:#eef6f1;color:#143b33;
+      padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      text-align:center;font:16px/1.4 -apple-system,system-ui,sans-serif}
+    div[hidden]{display:none!important}
+    h1{font-size:26px;letter-spacing:-.8px;margin:0}
+    p{max-width:300px;margin:10px 0 24px}
+    a{display:block;text-decoration:none;background:white;color:#123b35;
+      width:min(100%,320px);border-radius:16px;padding:14px 0;font-weight:600;margin-top:8px}
+    a:first-of-type{background:#12483e;color:white}
+    @media(prefers-color-scheme:dark){div{background:#102822;color:#eef6f1}}
+  `;
+  guard.hidden = true;
+  guard.append(title,message);
+  for (const [label,href] of site.links) {
+    const link = document.createElement('a');
+    link.textContent = label;
+    link.href = location.origin + href;
+    guard.append(link);
+  }
+  if (sheet) {
+    const guardStyles = new CSSStyleSheet();
+    guardStyles.replaceSync(skin.textContent);
+    shadow.adoptedStyleSheets = [guardStyles];
+  } else { shadow.append(skin); }
+  shadow.append(guard);
+  document.documentElement.append(style,host);
+  host.id = 'quiet-feed-guard';
+  const marker = 'data-quietfeed-hide';
+  const marked = new Set();
+  const feedScopes = {
+    instagram: 'article,[role="article"]',
+    facebook: '[role="article"],article,[data-pagelet^="FeedUnit"],[data-sigil~="m-feed-story"],[data-ft*="top_level_post_id"],[data-type="vscroller"] > div[data-action-id]',
+    tiktok: 'article,[data-e2e="recommend-list-item-container"],[data-e2e="search-card-item"]',
+    x: '[data-testid="cellInnerDiv"],article[data-testid="tweet"]'
+  };
+  // Only inspect disclosure labels inside a post. Ordinary post text that
+  // mentions ads should not cause an entire thread or feed to disappear.
+  const badgeSelectors = {
+    instagram: 'header span,header a,header [aria-label],a[href*="/ads/"],span[role="link"],[aria-label="Sponsored" i]',
+    facebook: 'a[href*="/ads/"],a[href*="ads/about"],[aria-label="Sponsored" i],header span,h3 span,h4 span,span[role="link"],a[role="link"] span,[data-sigil*="sponsored"]',
+    tiktok: '[data-e2e="video-ad-label"],[data-e2e="ad-label"],[aria-label="Sponsored" i]',
+    x: '[data-testid="promotedIndicator"],[data-testid="User-Name"] span,div[dir="ltr"] > span,[aria-label="Promoted" i]'
+  };
+  function sponsored(post) {
+    const labels = current === 'x' ? /^(ad|promoted|sponsored)$/i : /^(sponsored|paid partnership|promoted|advertisement|ad)$/i;
+    for (const el of post.querySelectorAll(badgeSelectors[current])) {
+      if (el.closest('[data-testid="tweetText"],[data-ad-preview="message"],blockquote,[data-e2e="video-desc"],[role="comment"]')) continue;
+      if (el.matches('[data-testid="promotedIndicator"],[data-e2e="video-ad-label"],[data-e2e="ad-label"],[data-sigil*="sponsored"]')) return true;
+      if (labels.test(el.getAttribute('aria-label') || '') || labels.test(el.textContent.trim())) return true;
+    }
+    return false;
+  }
+  function inspectPost(post) {
+    const p = prefs[current];
+    const hide = (p.ads && sponsored(post)) ||
+      (p.reels && post.querySelector('a:is([href^="/reel/"],[href^="/reels/"],[href*=".facebook.com/reel/"],[href*=".instagram.com/reel/"])'));
+    if (hide) {
+      if (!post.hasAttribute(marker)) post.setAttribute(marker,'');
+      marked.add(post);
+    } else if (marked.delete(post)) post.removeAttribute(marker);
+  }
+  const pending = new Set();
+  let lastRoute = '';
+  let parked = false;
+  const skipped = new WeakMap();
+  const autoButtons = new WeakSet();
+  function inspectPlayback() {
+    const p = prefs[current];
+    if (parked || marked.size || p.reels || p.ads) {
+      for (const v of document.querySelectorAll('video')) {
+        if (!v.paused && (parked || v.closest('['+marker+']') || (p.ads && v.closest('ytd-ad-slot-renderer,ytm-ad-slot-renderer,shreddit-ad-post,[data-testid="placementTracking"]')))) v.pause();
+      }
+    }
+    if (current !== 'youtube' || parked) return;
+    if (p.skip) {
+      const selector = '.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,ytm-skip-ad-button-renderer button,.ad-showing button[aria-label^="Skip Ad" i]';
+      for (const b of document.querySelectorAll(selector)) {
+        if (!b.getClientRects().length || b.matches(':disabled,[aria-disabled="true"]') || getComputedStyle(b).visibility === 'hidden') {
+          skipped.delete(b);
+          continue;
+        }
+        if (Date.now() - (skipped.get(b) || 0) > 3000) {
+          skipped.set(b,Date.now());
+          b.click();
+          break;
+        }
+      }
+    }
+    if (p.autoplay) {
+      for (const control of document.querySelectorAll('.ytp-autonav-toggle-button,[aria-label*="Autoplay" i][aria-checked],ytm-autonav-toggle-button-renderer [aria-pressed]')) {
+        if (!control.matches('[aria-checked="true"],[aria-pressed="true"]')) autoButtons.delete(control);
+        else if (!autoButtons.has(control)) {
+          autoButtons.add(control);
+          control.click();
+        }
+      }
+    }
+  }
+  function apply() {
+    lastRoute = location.pathname + location.search;
+    const path = location.pathname;
+    const p = prefs[current];
+    const active = allRules.filter(r => p[r.id]);
+    const css = ['['+marker+']{display:none!important}'];
+    if (p.ads) css.push(commonAds+'{display:none!important}');
+    const homePage = current === 'youtube' ? path === '/' && !location.search.includes('search_query=') : true;
+    const messaging = /^\/(?:direct|messag(?:es|ing)|inbox|chat)(?:\/|$)/.test(path);
+    for (const r of active) {
+      if (!r.css || (r.id === 'home' && (!homePage || !r.path.test(path)))) continue;
+      if (messaging && ['reels','stories'].includes(r.id)) continue;
+      if (r.id === 'limit' && !/^\/(feed\/|results|$)/.test(path)) continue;
+      if (r.id === 'suggest' && !/^\/(home\/?)?$/.test(path)) continue;
+      if (r.id === 'related' && path !== '/watch') continue;
+      // Keep ordinary selectors working in browsers without :has().
+      const selector = CSS.supports('selector(:has(a))') ? r.css : r.css.split(/,(?![^()]*\))/).filter(s=>!s.includes(':has(')).join(',');
+      if (selector) css.push(selector+'{display:none!important}');
+    }
+    let blocked = active.find(r => r.path?.test(path) && r.id !== 'home');
+    if (current === 'facebook' && blocked?.id === 'watch' && new URLSearchParams(location.search).has('v')) blocked = null;
+    if (current === 'youtube' && blocked?.id === 'shorts') {
+      const id = path.split('/')[2];
+      if (/^[a-z0-9_-]{11}$/i.test(id || '')) {
+        const target = new URL('/watch',location.origin);
+        target.searchParams.set('v',id);
+        const time = new URLSearchParams(location.search).get('t');
+        if (time) target.searchParams.set('t',time);
+        location.replace(target.href);
+      }
+    }
+    parked = !!blocked;
+    guard.hidden = !parked;
+
+    if (parked) {
+      title.textContent = blocked.label.replace(/^Hide /,'') + ' paused';
+      message.textContent = 'Use the filter button below to change what you see on '+site.name+'.';
+      css.push('html,body{overflow:hidden!important}body{visibility:hidden!important}');
+    }
+    if (sheet) sheet.replaceSync(css.join('\n'));
+    else style.textContent = css.join('\n');
+    for (const el of marked) el.removeAttribute(marker);
+    marked.clear();
+    pending.clear();
+    if (feedScopes[current] && !messaging && !parked && (p.ads || p.reels)) {
+      document.querySelectorAll(feedScopes[current]).forEach(inspectPost);
+    }
+    inspectPlayback();
+  }
+
+  // Check new and recycled feed cards only, including in-page navigation.
+  let queued = false;
+  function refresh() {
+    queued = false;
+    if (!host.isConnected) document.documentElement.append(host);
+    if (!style.isConnected) document.documentElement.append(style);
+    if (lastRoute !== location.pathname + location.search) return apply();
+    for (const post of marked) if (!post.isConnected) marked.delete(post);
+    for (const post of pending) if (post.isConnected) inspectPost(post);
+    pending.clear();
+    inspectPlayback();
+  }
+  function schedule() {
+    if (!queued) { queued = true; setTimeout(refresh,100); }
+  }
+  const observer = new MutationObserver(changes => {
+    const scope = feedScopes[current];
+    const p = prefs[current];
+    if (scope && !parked && (p.ads || p.reels) && !/^\/(direct|messages|messaging|inbox|chat)(\/|$)/.test(location.pathname)) {
+      for (const change of changes) {
+        const parent = change.target.nodeType === 1 ? change.target : change.target.parentElement;
+        const post = parent?.closest(scope);
+        if (post) pending.add(post);
+        for (const node of change.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches(scope)) pending.add(node);
+          node.querySelectorAll(scope).forEach(card => pending.add(card));
+        }
+      }
+    }
+    schedule();
+  });
+  globalThis.quietFeedApply = next => {
+    prefs[current] = next;
+    apply();
+  };
+  apply();
+  observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['href','aria-label','aria-checked','aria-pressed','disabled','aria-disabled'],characterData:!!feedScopes[current]});
+  for (const event of ['popstate','pageshow','yt-navigate-finish']) window.addEventListener(event,schedule,true);
+  document.addEventListener('play',e => {
+    if (parked && e.target instanceof HTMLMediaElement) e.target.pause();
+    else schedule();
+  },true);
+  setInterval(() => {
+    if (!document.hidden && (lastRoute !== location.pathname + location.search || current === 'youtube' && prefs.youtube.skip && document.querySelector('.ad-showing,ytm-skip-ad-button-renderer'))) schedule();
+  },750);
+})

@@ -1,0 +1,98 @@
+// In-memory site fixtures. No signed-in session or live social request is used.
+const { webkit, chromium } = require('playwright');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const script = fs.readFileSync('App/Filters.js','utf8');
+const sites = require('../App/Sites.json');
+const fixtures = {
+  'm.youtube.com': '<main><ytm-pivot-bar-item-renderer id="cut"><a href="/shorts">Shorts</a></ytm-pivot-bar-item-renderer><ytm-ad-slot-renderer id="ad">Ad</ytm-ad-slot-renderer><ytm-rich-item-renderer id="short"><a href="/shorts/abcdefghijk">Funny</a></ytm-rich-item-renderer><ytm-browse id="feed">Home</ytm-browse><ytm-reel-shelf-renderer id="shelf">Shorts</ytm-reel-shelf-renderer><div id="comments">Comments</div><button class="ytp-skip-ad-button" onclick="this.textContent=\'skipped\'">Skip Ad</button><button class="ytp-autonav-toggle-button" aria-checked="true" onclick="this.setAttribute(\'aria-checked\',\'false\')">Autoplay</button></main>',
+  'www.instagram.com': '<main><article id="cut"><a href="/reel/abcd/">Reel</a></article><article id="ad"><header><span>Sponsored</span></header>Salad</article><article><header><span>Friend</span></header><p>Sponsored</p></article></main>',
+  'm.facebook.com': '<div role="feed"><div role="article" id="cut"><a href="/reel/123">Play</a></div><div role="article" id="ad"><a aria-label="Sponsored">Shop</a></div><div role="article" id="post"><div data-ad-preview="message"><a role="link"><span>Sponsored</span></a></div></div></div>',
+  'www.tiktok.com': '<a id="cut" href="/foryou">For You</a><article id="ad"><div data-e2e="video-ad-label">Ad</div></article>',
+  'x.com': '<div id="cut" data-testid="trend">Explore</div><div data-testid="cellInnerDiv" id="ad"><div data-testid="placementTracking">Ad</div></div><article data-testid="tweet" id="post"><div data-testid="tweetText"><div dir="ltr"><span>Ad</span></div></div></article>',
+  'www.reddit.com': '<a id="cut" href="/r/popular">Popular</a><shreddit-ad-post id="ad">Ad</shreddit-ad-post>'
+};
+const blocked = ['','/reels/123/','/reel/123','/foryou','/explore','/r/popular/'];
+const keys = ['shorts','reels','reels','foryou','explore','popular'];
+(async () => {
+  const engine = process.argv[2] === 'chromium' ? chromium : webkit;
+  const browser = await engine.launch({executablePath:process.env.TEST_BROWSER});
+  try {
+    for (const [index, site] of sites.entries()) {
+      const errors = [];
+      const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      page.setDefaultTimeout(4000);
+      page.on('pageerror', e => errors.push(e.message));
+      const defaults = Object.fromEntries(site.groups.flatMap(g=>g.items.map(r=>[r.id,r.on])));
+      await page.addInitScript({content:'void '+script+'('+JSON.stringify(site)+','+JSON.stringify(defaults)+');'});
+      await page.route('**/*', async route => {
+        if (route.request().resourceType() !== 'document') return route.abort();
+        await route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="organic">A normal post</div>'+fixtures[site.domain]+'</body>'});
+      });
+      const host = 'https://' + site.domain;
+      await page.goto(host + (site.id === 'tiktok' ? '/following' : '/'));
+      await page.waitForFunction(()=>!!window.quietFeedApply);
+      const visible = async (sel,show=true) => {
+        const item = page.locator(sel);
+        assert.equal(await item.count(),1,site.name+' '+sel);
+        await item.waitFor({state:show?'visible':'hidden'});
+      };
+      const apply = changes => page.evaluate(data=>window.quietFeedApply(data),{...defaults,...changes});
+      const go = path => page.evaluate(path=>{
+        history.pushState({},'',path);
+        dispatchEvent(new Event('popstate'));
+      },path);
+      await visible('#organic');
+      await visible('#cut',false);
+      await visible('#ad',false);
+      if (await page.locator('#post').count()) await visible('#post');
+      await apply({ads:false,[keys[index]]:false});
+      await visible('#ad');
+      await visible('#cut');
+      await apply({});
+      await visible('#ad',false);
+      await visible('#cut',false);
+      for (const r of site.groups.flatMap(g=>g.items)) {
+        if (r.css) assert.equal(await page.evaluate(css=>{document.querySelectorAll(css);return true},r.css),true);
+      }
+      if (!index) {
+        await visible('#short',false);
+        await visible('#shelf',false);
+        assert.equal(await page.locator('.ytp-skip-ad-button').textContent(),'skipped');
+        await apply({home:true,autoplay:true,comments:true});
+        assert.equal(await page.locator('.ytp-autonav-toggle-button').getAttribute('aria-checked'),'false');
+        await visible('#feed',false);
+        await visible('#comments',false);
+        await go('/feed/subscriptions');
+        await visible('#feed');
+        await go('/shorts/abcdefghijk?t=10');
+        await page.waitForURL('**/watch?v=abcdefghijk&t=10');
+        await page.goto('https://accounts.google.com/');
+        assert.equal(await page.locator('#quiet-feed-guard').count(),0);
+      } else {
+        if (index === 1 || index === 2) {
+          await page.evaluate(()=>{
+            const n=document.getElementById('ad').cloneNode(true);
+            n.id='newPost';
+            n.removeAttribute('data-quietfeed-hide');
+            document.body.append(n);
+          });
+          await visible('#newPost',false);
+          await page.evaluate(()=>{document.getElementById('newPost').textContent='A new organic post'});
+          await visible('#newPost');
+          await go(index === 1 ? '/direct/inbox/' : '/messages/');
+          await visible('#cut');
+        }
+        await go(blocked[index]);
+        await visible('#quiet-feed-guard h1');
+        await visible('#organic',false);
+        await apply({[keys[index]]:false});
+        await visible('#organic');
+        await visible('#quiet-feed-guard h1',false);
+      }
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log(site.name,'passed');
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1});
