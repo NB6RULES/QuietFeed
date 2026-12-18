@@ -9,9 +9,6 @@ snap() { name=$1; wait=$2; shift 2; adb shell am start -S -W -n $app/.MainActivi
 snap 1-first 8
 snap 2-youtube 30 --es open youtube
 snap 3-menu 12 --es open youtube --es menu 1
-# Turn the Open App filter off from the menu, for comparison.
-adb shell input tap 285 1616; sleep 2; adb shell input keyevent 4; sleep 4; adb exec-out screencap -p > shots/3b-nag.png
-adb shell am start -S -W -n $app/.MainActivity --es open youtube --es menu 1; sleep 12; adb shell input tap 285 1616; sleep 1
 snap 4-home 4
 adb shell cmd uimode night yes
 snap 5-dark 4
