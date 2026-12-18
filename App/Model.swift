@@ -13,6 +13,33 @@ enum SiteGesture {
     }
 }
 
+extension Color {
+    init(hex: String) {
+        let n = Int(hex, radix: 16) ?? 0
+        self.init(red: Double(n >> 16 & 255) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255)
+    }
+}
+
+// Ranks apps by how often they are opened. Each open loses half its weight
+// every week, so the banner follows current habits.
+struct Usage: Codable, Equatable {
+    private var score: [String: Double] = [:]
+    private var stamp: [String: Double] = [:]
+    static let halfLife = 7.0 * 86400
+
+    private func value(_ id: String, _ now: Date) -> Double {
+        guard let score = score[id], let stamp = stamp[id] else { return 0 }
+        return score * pow(0.5, max(0, now.timeIntervalSince1970 - stamp) / Self.halfLife)
+    }
+    mutating func open(_ id: String, at now: Date = Date()) {
+        score[id] = value(id, now) + 1
+        stamp[id] = now.timeIntervalSince1970
+    }
+    func top(at now: Date = Date()) -> String? {
+        score.keys.sorted().max { value($0, now) < value($1, now) }
+    }
+}
+
 struct Site: Codable, Identifiable {
     struct Group: Codable {
         let name: String
@@ -24,6 +51,7 @@ struct Site: Codable, Identifiable {
         let path: String?
     }
     let id, name, domain: String
+    let colors: [String]
     let groups: [Group]
     let links: [[String]]
     var rules: [Rule] { groups.flatMap(\.items) }
@@ -40,20 +68,20 @@ struct Site: Codable, Identifiable {
         default: return "bubble.left.and.bubble.right.fill"
         }
     }
-    var color: Color {
-        switch id {
-        case "youtube": return .red
-        case "instagram": return .pink
-        case "facebook": return .blue
-        case "tiktok": return .purple
-        case "x": return .primary
-        default: return .orange
-        }
+    var gradient: LinearGradient {
+        LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+    static func find(_ id: String) -> Site? { all.first { $0.id == id } }
     static let all = try! JSONDecoder().decode([Site].self, from: Data(contentsOf: Bundle.main.url(forResource: "Sites", withExtension: "json")!))
 }
 
 @MainActor final class Choices: ObservableObject {
+    @Published private(set) var usage = (UserDefaults.standard.data(forKey: "usage")).flatMap { try? JSONDecoder().decode(Usage.self, from: $0) } ?? Usage()
+    var favourite: Site? { usage.top().flatMap(Site.find) }
+    func opened(_ site: Site) {
+        usage.open(site.id)
+        UserDefaults.standard.set(try? JSONEncoder().encode(usage), forKey: "usage")
+    }
     @Published private var values = UserDefaults.standard.dictionary(forKey: "filters") as? [String:Bool] ?? [:]
     func settings(for site: Site) -> [String:Bool] {
         Dictionary(uniqueKeysWithValues: site.rules.map { ($0.id, values[site.id+"."+$0.id] ?? $0.on) })
@@ -75,6 +103,8 @@ enum Distribution {
     static let base = "https://github.com/NB6RULES/QuietFeed/releases/latest"
     static let source = URL(string: base + "/download/source.json")!
     static let release = URL(string: base)!
+    static let ipa = base + "/download/QuietFeed.ipa"
+    static let repo = URL(string: "https://github.com/NB6RULES/QuietFeed")!
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as! String
 }
@@ -105,10 +135,10 @@ struct Catalog: Decodable {
         let id = UUID()
         let title: String
         let text: String
-        var available = false
     }
     @Published var notice: Notice?
     @Published var checking = false
+    @Published var available: String?
     private var lastCheck: Date?
     func check(manual: Bool = false) async {
         guard !checking else { return }
@@ -122,13 +152,7 @@ struct Catalog: Decodable {
             let latest = try JSONDecoder().decode(Catalog.self, from: data).latest()
             lastCheck = Date()
             if Catalog.newer(latest, than: Distribution.version) {
-                let key = "update-notice-" + latest
-                if !manual, let last = UserDefaults.standard.object(forKey:key) as? Date,
-                   Date().timeIntervalSince(last) < 86400 { return }
-                notice = Notice(title: "Quiet Feed \(latest) is available",
-                        text: "You’re running \(Distribution.version). Refresh your source in AltStore or SideStore, or view the new release.",
-                        available: true)
-                UserDefaults.standard.set(Date(), forKey:key)
+                available = latest
             } else if manual {
                 notice = Notice(title:"You’re up to date", text:"Quiet Feed \(Distribution.version) · Build \(Distribution.build)")
             }

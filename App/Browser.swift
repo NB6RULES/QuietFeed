@@ -10,12 +10,11 @@ import WebKit
     private var adRules: WKContentRuleList?
     private var observations = [NSKeyValueObservation]()
     @Published var address = ""
-    @Published var back = false
-    @Published var forward = false
     @Published var failure: String?
     @Published var external: URL?
     @Published var rulesFailed = false
     private var ready = false
+    private let refresh = UIRefreshControl()
 
     init(site: Site, startURL: URL) {
         self.site = site
@@ -30,10 +29,10 @@ import WebKit
         web.allowsBackForwardNavigationGestures = false
         web.navigationDelegate = self
         web.uiDelegate = self
+        refresh.addAction(UIAction { [weak self] _ in self?.reload() }, for:.valueChanged)
+        web.scrollView.refreshControl = refresh
         observations = [
-            web.observe(\.url, options:[.new]) { [weak self] view, _ in self?.address = view.url?.host ?? "" },
-            web.observe(\.canGoBack, options:[.new]) { [weak self] view, _ in self?.back = view.canGoBack },
-            web.observe(\.canGoForward, options:[.new]) { [weak self] view, _ in self?.forward = view.canGoForward }
+            web.observe(\.url, options:[.new]) { [weak self] view, _ in self?.address = view.url?.host ?? "" }
         ]
     }
 
@@ -71,6 +70,10 @@ import WebKit
         }
     }
 
+    /// Like tapping the selected tab in a native app.
+    func goHome() { failure = nil; web.load(URLRequest(url:site.url())) }
+    func open(_ path: String) { failure = nil; web.load(URLRequest(url:site.url(path))) }
+
     func reload() {
         failure = nil
         if web.url == nil { web.load(URLRequest(url:startURL)) } else { web.reload() }
@@ -86,20 +89,53 @@ import WebKit
             ["accounts.google.com","consent.google.com","www.google.com","accountscenter.instagram.com","www.facebook.com","m.facebook.com","twitter.com","www.twitter.com","youtu.be"].contains(host)
         if !permitted {
             decisionHandler(.cancel)
+            // App store and "open in app" links go nowhere instead of asking.
+            if settings["app"] == true && Self.pushesApp(host) { return }
             if action.navigationType == .linkActivated || action.targetFrame == nil { external = url }
         } else if action.targetFrame == nil {
             decisionHandler(.cancel)
             webView.load(action.request)
+        } else if settings["app"] == true {
+            // A plain allow lets iOS hand the link to the installed YouTube or
+            // Instagram app. This value (allow + 2, also used by other iOS
+            // browsers) keeps it here.
+            decisionHandler(WKNavigationActionPolicy(rawValue:WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow)
         } else { decisionHandler(.allow) }
     }
+    private static func pushesApp(_ host: String) -> Bool {
+        ["apps.apple.com","itunes.apple.com","play.google.com","app.adjust.com"].contains(host) ||
+            [".app.link",".onelink.me",".app.goo.gl",".page.link"].contains { host.hasSuffix($0) }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { refresh.endRefreshing() }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { failure = nil }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { report(error) }
     private func report(_ error: Error) {
+        refresh.endRefreshing()
         let code = (error as NSError).code
         if code != NSURLErrorCancelled && code != 102 { failure = error.localizedDescription }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
+}
+
+// Keeps the last few apps loaded, so switching returns to where you were.
+@MainActor final class Pool {
+    static let shared = Pool()
+    private var open: [Browser] = []
+
+    func browser(for site: Site, path: String?) -> Browser {
+        if let index = open.firstIndex(where:{ $0.site.id == site.id }) {
+            let browser = open.remove(at:index)
+            open.append(browser)
+            if let path { browser.open(path) }
+            return browser
+        }
+        let browser = Browser(site:site,startURL:site.url(path ?? "/"))
+        open.append(browser)
+        if open.count > 3 { open.removeFirst() }
+        return browser
+    }
+    func empty() { open = [] }
 }
 
 struct Page: UIViewRepresentable {
@@ -141,7 +177,6 @@ struct Page: UIViewRepresentable {
 
     static func dismantleUIView(_ view:WKWebView,coordinator:Coordinator) {
         for pan in coordinator.edges { view.removeGestureRecognizer(pan) }
-        view.stopLoading()
         view.pauseAllMediaPlayback(completionHandler:nil)
     }
 }

@@ -62,9 +62,10 @@ def catalog(ipa, version, history, build):
         'name': 'Quiet Feed',
         'identifier': ID + '.source',
         'sourceURL': BASE + '/latest/download/source.json',
-        'subtitle': 'Personal feed controls for iPhone',
+        'subtitle': 'Keep the app. Lose the feed.',
+        'website': 'https://nb6rules.github.io/QuietFeed/',
         'iconURL': ICON,
-        'tintColor': '106252',
+        'tintColor': 'FF5633',
         'apps': [{
             'name': 'Quiet Feed',
             'bundleIdentifier': ID,
@@ -72,7 +73,7 @@ def catalog(ipa, version, history, build):
             'subtitle': 'Choose what you see',
             'localizedDescription': 'Browse YouTube, Instagram, Facebook, TikTok, X and Reddit with per-site filters for short videos, ads and distracting feeds.',
             'iconURL': ICON,
-            'tintColor': '106252',
+            'tintColor': 'FF5633',
             'appPermissions': {'entitlements': [], 'privacy': {}},
             'versions': [entry] + history[:19],
             'version': version,
@@ -84,6 +85,19 @@ def catalog(ipa, version, history, build):
         'news': []
     }
     return source
+
+
+def android(apk, version):
+    """The file the Android app reads to find, check and install an update."""
+    major, minor, patch = version_tuple(version)
+    assert minor < 1000 and patch < 1000
+    return {
+        'version': version,
+        'versionCode': major * 1000000 + minor * 1000 + patch,  # same sum as android/app/build.gradle
+        'url': f'{BASE}/download/v{version}/QuietFeed.apk',
+        'size': apk.stat().st_size,
+        'sha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
+    }
 
 
 if __name__ == "__main__":
@@ -99,5 +113,8 @@ if __name__ == "__main__":
     elif sys.argv[1] == 'publish':
         output = catalog(ROOT / 'QuietFeed.ipa', sys.argv[2], history, sys.argv[3])
         (ROOT / 'source.json').write_text(json.dumps(output, indent=2) + '\n')
+    elif sys.argv[1] == 'android':
+        output = android(ROOT / 'QuietFeed.apk', sys.argv[2])
+        (ROOT / 'android.json').write_text(json.dumps(output, indent=2) + '\n')
     else:
-        raise ValueError("Expected next or publish")
+        raise ValueError("Expected next, publish or android")

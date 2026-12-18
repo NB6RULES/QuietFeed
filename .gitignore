@@ -8,3 +8,8 @@ node_modules/
 previous.json
 source.json
 __pycache__/
+*.apk
+android.json
+android/.gradle/
+*.keystore
+shots/

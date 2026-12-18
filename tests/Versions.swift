@@ -12,6 +12,15 @@ import Foundation
         precondition(Catalog.newer("2.0.0",than:"1.99.99"))
         precondition(!Catalog.newer("1.0.0",than:"1.0.0"))
         precondition(!Catalog.newer("1.0.1",than:"1.0.2"))
+        // The banner follows recent habits, not an old record.
+        var usage = Usage()
+        let day = { (n: Double) in Date(timeIntervalSince1970: n * 86400) }
+        precondition(usage.top(at: day(0)) == nil)
+        for _ in 0..<6 { usage.open("youtube", at: day(1)) }
+        usage.open("reddit", at: day(2))
+        precondition(usage.top(at: day(2)) == "youtube")
+        for n in 0..<3 { usage.open("reddit", at: day(30 + Double(n))) }
+        precondition(usage.top(at: day(33)) == "reddit")
         let sample = #"{"apps":[{"bundleIdentifier":"com.nb6rules.quietfeed","versions":[{"version":"1.2.3"}]}]}"#
         let latest = try JSONDecoder().decode(Catalog.self,from:Data(sample.utf8)).latest()
         precondition(latest == "1.2.3")

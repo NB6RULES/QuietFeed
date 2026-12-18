@@ -1,0 +1,1 @@
+A fresh look with a new icon. Filters and your other apps now share one menu, with no pages inside pages. Back, forward and reload buttons are gone: swipe from the left to go back and pull down to refresh. “Open app” buttons and pop-ups are blocked. The home banner shows the app you use most.
