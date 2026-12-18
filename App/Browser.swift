@@ -32,7 +32,9 @@ import WebKit
         refresh.addAction(UIAction { [weak self] _ in self?.reload() }, for:.valueChanged)
         web.scrollView.refreshControl = refresh
         observations = [
-            web.observe(\.url, options:[.new]) { [weak self] view, _ in self?.address = view.url?.host ?? "" }
+            web.observe(\.url, options:[.new]) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.address = view.url?.host ?? "" }
+            }
         ]
     }
 
