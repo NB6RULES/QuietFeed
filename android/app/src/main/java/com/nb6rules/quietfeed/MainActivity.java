@@ -150,8 +150,8 @@ public final class MainActivity extends Activity implements Pane.Host {
         card.setClipToOutline(true);
         ImageView art = ui.icon(site.icon, 0x30FFFFFF, 0);
         art.setRotation(-12);
-        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(ui.dp(210), ui.dp(210), Gravity.END | Gravity.CENTER_VERTICAL);
-        corner.setMarginEnd(ui.dp(-44));
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(ui.dp(160), ui.dp(160), Gravity.END | Gravity.CENTER_VERTICAL);
+        corner.setMarginEnd(ui.dp(-26));
         card.addView(art, corner);
         LinearLayout text = ui.box(true);
         text.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));

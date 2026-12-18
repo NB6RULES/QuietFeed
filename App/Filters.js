@@ -107,8 +107,17 @@
     if (hide) { el.setAttribute(nagMarker,''); nags.add(el); }
     else { el.removeAttribute(nagMarker); nags.delete(el); }
   }
+  // Menus often carry no link to match, so find the Shorts or Reels tab by name.
+  const feedTab = {youtube:['shorts',/^shorts$/i],instagram:['reels',/^reels$/i],facebook:['reels',/^reels$/i]}[current];
+  function inspectTabs() {
+    if (!feedTab || !prefs[current][feedTab[0]] || parked) return;
+    for (const el of document.querySelectorAll('ytm-pivot-bar-item-renderer,[role="tab"],nav a,nav button,[role="navigation"] a,[class*="pivot-bar-item"]')) {
+      if (!el.hasAttribute(nagMarker) && feedTab[1].test(label(el))) setHidden(el,true);
+    }
+  }
   function inspectAppNags() {
     for (const el of nags) if (!el.isConnected) nags.delete(el);
+    inspectTabs();
     if (!prefs[current].app || parked) return;
     for (const el of document.querySelectorAll(controls)) {
       if (el.hasAttribute(nagMarker) || !appLabel.test(label(el))) continue;
