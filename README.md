@@ -1,39 +1,51 @@
 # Quiet Feed
 
-Quiet Feed is an iPhone browser with separate feed controls for YouTube, Instagram, Facebook, TikTok, X and Reddit. Requires iOS 16 or newer.
+YouTube without the Shorts, Instagram without the Reels. Quiet Feed opens YouTube, Instagram, Facebook, TikTok, X and Reddit in one app for Android and iPhone, with a switch for each part you want gone.
 
-[Download QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/latest/download/QuietFeed.ipa) · [Latest release](https://github.com/NB6RULES/QuietFeed/releases/latest)
+**[Website](https://nb6rules.github.io/QuietFeed/)** · [Latest release](https://github.com/NB6RULES/QuietFeed/releases/latest)
 
-## Install with AltStore Classic or SideStore
+## Install
 
-Add this source URL in the store’s Sources screen. Both stores use the same feed.
+**Android 8 or newer.** Download QuietFeed.apk from the latest release and open it. New versions show an Update button inside the app, which downloads, checks and installs them.
+
+**iPhone, iOS 16 or newer.** Add this source in AltStore Classic or SideStore:
 
 ```text
 https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json
 ```
 
-You can also import the unsigned IPA directly into an existing sideloading setup. A compatible signing tool is required. The IPA alone cannot be installed by tapping it in Files. Initial setup of AltStore Classic or SideStore can require a computer. Follow the instructions for your device at [AltStore](https://faq.altstore.io/) or [SideStore](https://docs.sidestore.io/).
+The unsigned [QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/latest/download/QuietFeed.ipa) also works with other signing tools. iOS does not let a sideloaded app replace itself, so Update hands the new version to your store.
 
 ## Using the app
 
-- Swipe in from the **right edge** for filters, all sites, forward and reload. The menu opens over your current page. The website keeps the full display area between the iPhone’s safe margins.
-- Swipe in from the **left edge** to go back. At the first page, this returns to the site picker.
-- Prefer a tap? Turn on **Settings → Show menu button** for a small shortcut on the side. VoiceOver and Switch Control users get this shortcut automatically.
-- Use the sliders beside each site to customise filters before opening it. Quick access opens YouTube or its Subscriptions page.
-- Shorts and Reels filters start enabled. A shared YouTube Short opens in the standard video player. A direct Reel displays a pause screen that links to other parts of the site.
-- TikTok’s For You page, X’s Explore and trends, and Reddit’s Popular and All are hidden by default. Turn off any filter to restore that content.
-- Ad blocking combines WebKit request rules, sponsored-post detection and YouTube's own Skip button when available. Some ads will still appear. Feed controls depend on website markup and some English labels. They can miss posts or hide the wrong item.
-- Settings shows the version and build number, checks for updates on demand, and can copy the source URL. Quiet Feed checks for a newer version on launch and foregrounding, at most hourly after a successful check. Alerts are shown inside the app and repeat at most daily for each available version. Refresh the source in your store to install an update.
+- Home shows the app you open most in a banner. Each open counts for half as much after a week.
+- Inside an app, one menu holds your other apps and the current app's filters. On iPhone, swipe in from the **right edge**, or turn on **Settings → Show menu button**. On Android, tap or pull the sleepy face at the edge.
+- Go back with a swipe from the left edge on iPhone, or the system back gesture on Android. Pull down to refresh. Tap the current app's icon in the menu to return to its first page.
+- Shorts, Reels, TikTok's For You, X's Explore and Reddit's Popular are hidden by default. A shared Short opens in the normal player.
+- **Block "Open app"** hides buttons and pop-ups that push the official app, and stops links from jumping to it. It matches English labels.
 
-The app filters only its own browser. Sites may restrict embedded sign-in and playback. Website sessions stay in the app’s WebKit data store. Clear website data in Settings to sign out across sites. Filter preferences are saved locally. Release checks contact GitHub. The app does not provide analytics or a social account backend.
+Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. There are no analytics. Update checks contact GitHub.
+
+## How it fits together
+
+| Path | What it is |
+| --- | --- |
+| `App/` | iPhone app, plus the site list, filters and ad rules that both apps share |
+| `android/` | Android app |
+| `docs/` | Website, served by GitHub Pages from `main` and `/docs` |
+| `design/` | Icon source. `python3 design/render.py` redraws every size |
 
 ## Build and release
 
-Open QuietFeed.xcodeproj with Xcode 16 or later, or run `scripts/build.sh` on a Mac with Xcode selected. No signing secrets are needed to produce an unsigned device build.
+iPhone: `scripts/build.sh` on a Mac with Xcode 16 or later. Android: `gradle -p android assembleDebug` with Gradle 8.11, JDK 17 and the Android SDK.
 
-The GitHub Actions workflow runs WebKit fixtures, checks version ordering, compiles for arm64 iPhone, verifies the bundle and publishes QuietFeed.ipa and source.json as GitHub Release assets. The release source includes the actual IPA size, SHA-256 digest, minimum OS and up to 20 versions. Each successful release advances the patch number above the last release, starting at the minimum version in App.xcconfig. Increase MARKETING_VERSION there to start a new minor or major version. Build numbers follow the Actions run number. The release URLs point to NB6RULES/QuietFeed.
+Every push to `main` outside `docs/` tests, builds and publishes both apps as one release. Pull requests do the same without publishing, and attach screenshots from a simulator and an emulator. Raise `MARKETING_VERSION` in `App.xcconfig` to start a new minor or major version.
 
-Local checks from the repository root
+### Android signing
+
+Android only installs an update signed with the same key as the installed app. Add two repository secrets under **Settings → Secrets and variables → Actions**: `ANDROID_KEYSTORE_BASE64` (the keystore file, base64 encoded, key alias `quietfeed`) and `ANDROID_KEY_PASSWORD`. Without them a release contains only the iPhone app. Keep a backup. If the key is lost, everyone has to uninstall and reinstall.
+
+### Local checks
 
 ```sh
 python3 tests/release.py
@@ -42,4 +54,4 @@ npx playwright install webkit
 node tests/filters.cjs
 ```
 
-Tests use local sample pages with intercepted requests. They do not verify real accounts or current production layouts.
+These use sample pages, not real accounts or live layouts.

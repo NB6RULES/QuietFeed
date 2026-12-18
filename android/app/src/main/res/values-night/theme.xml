@@ -1,0 +1,11 @@
+<resources>
+  <style name="App" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/backdrop</item>
+    <item name="android:statusBarColor">@color/backdrop</item>
+    <item name="android:navigationBarColor">@color/backdrop</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">false</item>
+    <item name="android:colorAccent">#FF5633</item>
+  </style>
+  <color name="backdrop">#120D22</color>
+</resources>

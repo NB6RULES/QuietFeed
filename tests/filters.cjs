@@ -55,6 +55,22 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
       for (const r of site.groups.flatMap(g=>g.items)) {
         if (r.css) assert.equal(await page.evaluate(css=>{document.querySelectorAll(css);return true},r.css),true);
       }
+      // "Open app" prompts disappear without taking the header or a post with them.
+      await page.evaluate(()=>{
+        document.body.insertAdjacentHTML('beforeend',`<header id="bar"><a id="logo" href="/">Logo</a><div id="pill"><a id="openapp" href="#">Open App</a></div><button id="search">Search</button></header>
+          <a id="title" href="/watch?v=1">How to open an app on your phone</a>
+          <div id="sheet" role="dialog"><p>See this in the app</p><button id="useapp">Open in the app</button><button id="decline">Not now</button></div>`);
+        document.getElementById('decline').onclick=()=>{document.getElementById('sheet').remove();document.body.dataset.declined=(+document.body.dataset.declined||0)+1};
+      });
+      await visible('#openapp',false);
+      await visible('#pill',false);
+      for (const keep of ['#bar','#logo','#search','#title']) await visible(keep);
+      await page.waitForFunction(()=>!document.getElementById('sheet'));
+      assert.equal(await page.evaluate(()=>document.body.dataset.declined),'1');
+      await apply({app:false});
+      await visible('#openapp');
+      await apply({});
+      await visible('#openapp',false);
       if (!index) {
         await visible('#short',false);
         await visible('#shelf',false);
