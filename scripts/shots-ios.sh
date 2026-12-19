@@ -38,6 +38,8 @@ snap 2-youtube 25 -open youtube
 # The same page with the Open App filter off, for comparison.
 snap 2b-unfiltered 20 -open youtube -filters '<dict><key>youtube.app</key><false/><key>youtube.shorts</key><false/></dict>'
 snap 3-menu 15 -open youtube -menu YES
+snap 3b-watch 30 -watch RsmYsMzIZLA -open youtube
+snap 3c-mini 34 -watch RsmYsMzIZLA -open youtube -mini YES
 snap 4-home 5
 snap 4b-settings 5 -settings YES
 xcrun simctl ui "$device" appearance dark

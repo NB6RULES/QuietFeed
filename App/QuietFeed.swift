@@ -68,19 +68,44 @@ struct Route: Hashable {
 
 struct Root: View {
     @EnvironmentObject private var choices: Choices
+    @StateObject private var player = Player()
     @State private var route: [Route] = []
 
+    private var youtube: [String:Bool] { choices.settings(for:Site.find("youtube")!) }
+
     var body: some View {
-        NavigationStack(path:$route) {
-            Home(open:show)
-                .navigationDestination(for:Route.self) { item in
-                    Reader(browser:Pool.shared.browser(for:Site.find(item.site)!,path:nil),go:show)
-                        .id(item.id)
-                }
+        ZStack {
+            NavigationStack(path:$route) {
+                Home(open:show)
+                    .navigationDestination(for:Route.self) { item in
+                        Reader(browser:Pool.shared.browser(for:Site.find(item.site)!,path:nil),go:show)
+                            .id(item.id)
+                    }
+            }
+            if let browser = player.browser {
+                PlayerView(player:player,browser:browser) { site,path in
+                    player.shrink()
+                    show(site,path)
+                }.transition(.move(edge:.bottom))
+            }
         }
+        .onChange(of:youtube) { player.browser?.configure($0) }
         .onAppear {
+            Browser.command = { browser,kind,path in
+                switch kind {
+                case "watch": withAnimation(.easeOut(duration:0.2)) { player.open(path,settings:youtube) }
+                case "browse": player.shrink(); show(browser.site,path)
+                case "leave": player.close(); show(browser.site,path)
+                default: break
+                }
+            }
             // Lets the build check photograph a screen. Example: -open youtube
-            if route.isEmpty, let id = UserDefaults.standard.string(forKey:"open"), let site = Site.find(id) { show(site,nil) }
+            let test = UserDefaults.standard
+            if route.isEmpty, let id = test.string(forKey:"open"), let site = Site.find(id) { show(site,nil) }
+            if let id = test.string(forKey:"watch") {
+                player.open("/watch?v=" + id,settings:youtube)
+                if test.bool(forKey:"mini") { Task { try? await Task.sleep(nanoseconds:22_000_000_000); player.shrink() } }
+            }
         }
     }
 
@@ -90,6 +115,84 @@ struct Root: View {
         choices.opened(site)
         _ = Pool.shared.browser(for:site,path:path)
         route = [Route(site:site.id,path:path)]
+    }
+}
+
+/// Fills the screen, or sits in the corner over whatever else is open.
+struct PlayerView: View {
+    @ObservedObject var player: Player
+    @ObservedObject var browser: Browser
+    let go: (Site?,String?) -> Void
+    @State private var menu = false
+
+    var body: some View {
+        GeometryReader { area in
+            let small = player.small
+            let width = small ? min(230,area.size.width * 0.56) : area.size.width
+            let scale = width / max(area.size.width,1)
+            let height = small ? player.height * scale : area.size.height
+            Page(web:browser.web) { if $0 == .menu { menu = true } else { player.shrink() } }
+                .frame(width:area.size.width,height:area.size.height)
+                .offset(y:small ? -player.top : 0)
+                .scaleEffect(scale,anchor:.topLeading)
+                .frame(width:width,height:height,alignment:.topLeading)
+                .clipShape(RoundedRectangle(cornerRadius:small ? 8 : 0))
+                .overlay { if small { controls } else if let failure = browser.failure { failed(failure) } }
+                .shadow(color:.black.opacity(small ? 0.35 : 0),radius:10,y:3)
+                .padding(.trailing,small ? 12 : 0).padding(.bottom,small ? 62 : 0)
+                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing)
+        }
+        .background { if !player.small { PageEdges(color:browser.pageColor) } }
+        .sheet(isPresented:$menu) { Controls(site:browser.site) { site,path in menu = false; go(site,path) } }
+        .onChange(of:browser.loads) { _ in player.settle() }
+        .modifier(Outside(browser:browser))
+    }
+
+    private var controls: some View {
+        Button { player.expand() } label: { Color.black.opacity(0.001) }
+            .accessibilityLabel("Open the video")
+            .overlay(alignment:.topLeading) { button(player.paused ? "play.fill" : "pause.fill",player.paused ? "Play" : "Pause") { player.toggle() } }
+            .overlay(alignment:.topTrailing) { button("xmark","Close the video") { withAnimation { player.close() } } }
+    }
+    private func button(_ symbol: String,_ name: String,_ action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.system(size:18,weight:.bold)).foregroundColor(.white)
+                .shadow(color:.black,radius:3).frame(width:46,height:46).contentShape(Rectangle())
+        }.accessibilityLabel(name)
+    }
+    private func failed(_ reason: String) -> some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text("This video didn’t open.").font(.loud(34)).tracking(-0.8)
+            Text(reason).font(.plain(17)).foregroundColor(.soft)
+            HStack(spacing:24) {
+                Button("Try again") { browser.reload() }.font(.strong(17))
+                Button("Close") { player.close() }.font(.plain(17))
+            }
+        }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading).foregroundColor(.words).background(Color.page)
+    }
+}
+
+/// Continues the page's own colour behind the clock and the home bar. Where that
+/// would hide the clock, the top keeps the app's.
+struct PageEdges: View {
+    let color: UIColor
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(spacing:0) {
+            color.isDark == (scheme == .dark) ? Color(uiColor:color) : Color.page
+            Color(uiColor:color)
+        }.ignoresSafeArea()
+    }
+}
+
+struct Outside: ViewModifier {
+    @ObservedObject var browser: Browser
+    func body(content: Content) -> some View {
+        content.alert("Open outside Quiet Feed?",isPresented:Binding(get:{ browser.external != nil },set:{ if !$0 { browser.external = nil } })) {
+            if let url = browser.external { Link("Open link",destination:url) }
+            Button("Cancel",role:.cancel) {}
+        } message: { Text(browser.external?.host ?? "") }
     }
 }
 
@@ -345,7 +448,6 @@ struct Reader: View {
     let go: (Site?,String?) -> Void
     @EnvironmentObject private var choices: Choices
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(\.colorScheme) private var scheme
     @AppStorage("showSiteMenuButton") private var showButton = false
     @AppStorage("hasSeenSiteMenuTip") private var seenTip = false
     @State private var showTip = false
@@ -399,15 +501,7 @@ struct Reader: View {
                     }
                 }
         }
-        // The strips beside the page take its own colour. Where that would hide the
-        // clock, the top keeps the app's.
-        .background {
-            VStack(spacing:0) {
-                let dark = browser.pageColor.isDark
-                dark == (scheme == .dark) ? Color(uiColor:browser.pageColor) : Color.page
-                Color(uiColor:browser.pageColor)
-            }.ignoresSafeArea()
-        }
+        .background { PageEdges(color:browser.pageColor) }
         .toolbar(.hidden,for:.navigationBar)
         .onAppear {
             browser.start(settings)
@@ -440,10 +534,7 @@ struct Reader: View {
                 showMenu = false
             }
         }
-        .alert("Open outside Quiet Feed?",isPresented:Binding(get:{ browser.external != nil },set:{ if !$0 { browser.external = nil } })) {
-            if let url = browser.external { Link("Open link",destination:url) }
-            Button("Cancel",role:.cancel) {}
-        } message: { Text(browser.external?.host ?? "") }
+        .modifier(Outside(browser:browser))
     }
 
     private func handle(_ action: SiteGesture) {

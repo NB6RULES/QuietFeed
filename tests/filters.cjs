@@ -85,6 +85,29 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
         await visible('#short',false);
         await visible('#shelf',false);
         assert.equal(await page.locator('.ytp-skip-ad-button').textContent(),'skipped');
+        // Video links leave for the player. Other links stay where they are.
+        for (const role of ['browse','player']) {
+          const tab = await browser.newPage({viewport:{width:390,height:844}});
+          await tab.addInitScript({content:'void '+script+'('+JSON.stringify({...site,role})+','+JSON.stringify(defaults)+');'});
+          await tab.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body><ytm-mobile-topbar-renderer id="head">Head</ytm-mobile-topbar-renderer><div id="player-container-id" style="height:219px"><video></video></div><a id="v" href="/watch?v=9">Video</a><a id="c" href="/@channel">Channel</a>'}));
+          await tab.goto('https://m.youtube.com/watch?v=1');
+          await tab.waitForFunction(()=>!!window.quietFeedMini);
+          const stopped = await tab.evaluate(()=>['v','c'].map(id=>{
+            const click = new MouseEvent('click',{bubbles:true,cancelable:true,composed:true});
+            // Handled clicks never reach the page.
+            let reached = false;
+            const el = document.getElementById(id), see = e => { reached = true; e.preventDefault(); };
+            el.addEventListener('click',see);
+            el.dispatchEvent(click);
+            return !reached;
+          }));
+          assert.deepEqual(stopped,role === 'browse' ? [true,false] : [false,true],role);
+          assert.match(await tab.evaluate(()=>quietFeedMini(true)),/^-?[\d.]+,[\d.]+$/);
+          assert.equal(await tab.locator('#head').isVisible(),false);
+          await tab.evaluate(()=>quietFeedMini(false));
+          assert.equal(await tab.locator('#head').isVisible(),true);
+          await tab.close();
+        }
         await apply({home:true,autoplay:true,comments:true});
         assert.equal(await page.locator('.ytp-autonav-toggle-button').getAttribute('aria-checked'),'false');
         await visible('#feed',false);
