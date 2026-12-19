@@ -28,8 +28,10 @@ for path, *_ , alpha in jobs:
 
 # The picture shown when someone shares the website.
 with sync_playwright() as p:
-    b = p.chromium.launch(); page = b.new_page(viewport={'width':1200,'height':630})
+    b = p.chromium.launch(); page = b.new_page(viewport={'width':1200,'height':630}, color_scheme='light')
     page.goto((R/'docs/index.html').as_uri())
-    page.evaluate("""m => { document.body.innerHTML = `<div style="height:630px;background:linear-gradient(140deg,#ff8a3d,#ff4b2e 78%);color:#1d1638;display:flex;align-items:center;gap:50px;padding:0 80px"><div style="flex:1"><h1 style="font-size:100px">Keep YouTube. Lose the Shorts.</h1><p style="font:600 36px Fredoka;margin-top:28px">Quiet Feed for Android and iPhone</p></div><div style="width:370px">${m}</div></div>` }""", mark)
-    page.evaluate('document.fonts.ready'); page.wait_for_timeout(400)
+    page.evaluate("""() => { const h = document.querySelector('h1'), s = document.querySelector('.shelf');
+      document.body.replaceChildren(h, s); document.body.style.cssText += ';padding:0;height:630px;overflow:hidden';
+      h.style.cssText = 'font-size:128px;margin:44px 56px 40px'; }""")
+    page.evaluate('document.fonts.ready'); page.wait_for_timeout(700)
     page.screenshot(path=str(R/'docs/share.png')); b.close()
