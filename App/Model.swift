@@ -51,6 +51,8 @@ struct Site: Codable, Identifiable {
         let path: String?
     }
     let id, name, domain: String
+    /// Host whose icon represents the site.
+    let icon: String
     let colors: [String]
     let groups: [Group]
     let links: [[String]]
@@ -68,9 +70,7 @@ struct Site: Codable, Identifiable {
         default: return "bubble.left.and.bubble.right.fill"
         }
     }
-    var gradient: LinearGradient {
-        LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    var color: Color { Color(hex: colors[0]) }
     static func find(_ id: String) -> Site? { all.first { $0.id == id } }
     static let all = try! JSONDecoder().decode([Site].self, from: Data(contentsOf: Bundle.main.url(forResource: "Sites", withExtension: "json")!))
 }
@@ -102,6 +102,9 @@ struct Site: Codable, Identifiable {
 enum Distribution {
     static let base = "https://github.com/NB6RULES/QuietFeed/releases/latest"
     static let source = URL(string: base + "/download/source.json")!
+    /// Only the automatic check reads this file, once a day. GitHub counts its
+    /// downloads, and that total is the number of phones that opened the app.
+    static let daily = URL(string: base + "/download/daily-iphone.json")!
     static let release = URL(string: base)!
     static let ipa = base + "/download/QuietFeed.ipa"
     static let repo = URL(string: "https://github.com/NB6RULES/QuietFeed")!
@@ -119,8 +122,10 @@ struct Catalog: Decodable {
 
     func latest() throws -> String {
         // Sideloading tools may re-sign the app with a different identifier.
-        guard let version = apps.first(where: { $0.bundleIdentifier == "com.nb6rules.quietfeed" })?.versions.first?.version,
-              version.range(of: #"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$"#, options: .regularExpression) != nil
+        try Self.valid(apps.first(where: { $0.bundleIdentifier == "com.nb6rules.quietfeed" })?.versions.first?.version)
+    }
+    static func valid(_ version: String?) throws -> String {
+        guard let version, version.range(of: #"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$"#, options: .regularExpression) != nil
         else { throw URLError(.cannotParseResponse) }
         return version
     }
@@ -128,6 +133,11 @@ struct Catalog: Decodable {
         let numbers = { (value: String) in value.split(separator: ".").compactMap { Int($0) } }
         return numbers(local).lexicographicallyPrecedes(numbers(remote))
     }
+}
+
+// The same day everywhere, matching the day the stats job counts.
+enum Day {
+    static func number(_ date: Date = Date()) -> Int { Int(date.timeIntervalSince1970 / 86400) }
 }
 
 @MainActor final class Updates: ObservableObject {
@@ -138,19 +148,29 @@ struct Catalog: Decodable {
     }
     @Published var notice: Notice?
     @Published var checking = false
-    @Published var available: String?
-    private var lastCheck: Date?
+    // Saved, because a day can pass before the next check.
+    @Published private(set) var available = UserDefaults.standard.string(forKey: "newVersion")
+        .flatMap { Catalog.newer($0, than: Distribution.version) ? $0 : nil }
     func check(manual: Bool = false) async {
         guard !checking else { return }
-        if !manual, let last = lastCheck, Date().timeIntervalSince(last) < 3600 { return }
+        let today = Day.number()
+        if !manual {
+            #if targetEnvironment(simulator)
+            return // Build checks are not people.
+            #else
+            if UserDefaults.standard.integer(forKey: "checkedDay") == today { return }
+            #endif
+        }
         checking = true
         defer { checking = false }
         do {
-            let request = URLRequest(url: Distribution.source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+            let request = URLRequest(url: manual ? Distribution.source : Distribution.daily, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let latest = try JSONDecoder().decode(Catalog.self, from: data).latest()
-            lastCheck = Date()
+            let latest = try manual ? JSONDecoder().decode(Catalog.self, from: data).latest()
+                : Catalog.valid(JSONDecoder().decode([String: String].self, from: data)["version"])
+            if !manual { UserDefaults.standard.set(today, forKey: "checkedDay") }
+            UserDefaults.standard.set(latest, forKey: "newVersion")
             if Catalog.newer(latest, than: Distribution.version) {
                 available = latest
             } else if manual {

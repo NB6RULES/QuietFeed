@@ -1,18 +1,46 @@
 import SwiftUI
 import WebKit
 
+/// The website's look: ink on white, one typeface, colour only from the logos.
 extension Color {
-    static let coral = Color(hex:"FF5633")
     static let sun = Color(hex:"FFD045")
-    static let ink = Color(hex:"1D1638")
-    static let backdrop = Color(uiColor:UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex:"120D22")) : UIColor(Color(hex:"F5F3FB")) })
-    static let card = Color(uiColor:UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex:"241C3F")) : .white })
+    static let coral = Color(hex:"FF5633")
+    static let ink = Color(hex:"17151C")
+    static let switchedOn = Color(hex:"2F7D4F")
+    static let page = either("FFFFFF","17151C")
+    static let words = either("17151C","F4F3F6")
+    static let soft = either("66626F","AAA6B4")
+    static let rule = either("D9D7DE","3B3843")
+    private static func either(_ light: String,_ dark: String) -> Color {
+        Color(uiColor:UIColor { UIColor(Color(hex:$0.userInterfaceStyle == .dark ? dark : light)) })
+    }
 }
+
+extension Font {
+    // Loaded straight from the files. Looking these up by name gave every
+    // weight the regular one.
+    private static let files: [String:CGFont] = Dictionary(uniqueKeysWithValues:["Regular","SemiBold","Loud"].compactMap { name in
+        guard let url = Bundle.main.url(forResource:"Archivo-" + name,withExtension:"ttf"),
+              let data = CGDataProvider(url:url as CFURL), let font = CGFont(data) else { return nil }
+        return (name,font)
+    })
+    private static func archivo(_ name: String,_ size: CGFloat,_ style: UIFont.TextStyle) -> Font {
+        let scaled = UIFontMetrics(forTextStyle:style).scaledValue(for:size)
+        guard let file = files[name] else { return .system(size:scaled) }
+        return Font(CTFontCreateWithGraphicsFont(file,scaled,nil,nil))
+    }
+    static func loud(_ size: CGFloat) -> Font { archivo("Loud",size,.largeTitle) }
+    static func strong(_ size: CGFloat) -> Font { archivo("SemiBold",size,.body) }
+    static func plain(_ size: CGFloat) -> Font { archivo("Regular",size,.body) }
+}
+
+struct Rule: View { var body: some View { Color.rule.frame(height:1) } }
 
 @main
 struct QuietFeedApp: App {
     @StateObject private var choices = Choices()
     @StateObject private var updates = Updates()
+    @StateObject private var logos = Logos()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -20,8 +48,10 @@ struct QuietFeedApp: App {
             Root()
                 .environmentObject(choices)
                 .environmentObject(updates)
-                .tint(.coral)
+                .environmentObject(logos)
+                .tint(.words)
                 .task { await updates.check() }
+                .task { await logos.load() }
                 .onChange(of:phase) { value in
                     if value == .active { Task { await updates.check() } }
                 }
@@ -102,11 +132,53 @@ struct Mascot: View {
     }
 }
 
-struct Squish: ButtonStyle {
+/// Each site's own icon, fetched the way a browser shows one for a tab. Saved
+/// on the phone and renewed monthly. Sent without cookies.
+@MainActor final class Logos: ObservableObject {
+    @Published private(set) var images: [String:UIImage] = [:]
+
+    private func file(_ site: Site) -> URL {
+        URL.applicationSupportDirectory.appendingPathComponent("logo-" + site.id)
+    }
+    func load() async {
+        try? FileManager.default.createDirectory(at:.applicationSupportDirectory,withIntermediateDirectories:true)
+        for site in Site.all {
+            if let data = try? Data(contentsOf:file(site)) { images[site.id] = UIImage(data:data) }
+        }
+        let session = URLSession(configuration:.ephemeral)
+        for site in Site.all {
+            let saved = (try? file(site).resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate
+            if images[site.id] != nil, let saved, Date().timeIntervalSince(saved) < 30 * 86400 { continue }
+            guard let url = URL(string:"https://www.google.com/s2/favicons?sz=128&domain=" + site.icon),
+                  let (data,response) = try? await session.data(from:url),
+                  (response as? HTTPURLResponse)?.statusCode == 200, let image = UIImage(data:data) else { continue }
+            images[site.id] = image
+            try? data.write(to:file(site),options:.atomic)
+        }
+    }
+}
+
+struct Logo: View {
+    let site: Site
+    let size: CGFloat
+    @EnvironmentObject private var logos: Logos
+
+    var body: some View {
+        if let image = logos.images[site.id] {
+            Image(uiImage:image).resizable().interpolation(.high).scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius:size*0.23,style:.continuous))
+                .frame(width:size,height:size)
+        } else {
+            Image(systemName:site.symbol).font(.system(size:size*0.45,weight:.bold)).foregroundColor(.white)
+                .frame(width:size,height:size).background(site.color,in:RoundedRectangle(cornerRadius:size*0.23,style:.continuous))
+        }
+    }
+}
+
+struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.spring(response:0.25,dampingFraction:0.55),value:configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.45 : 1)
     }
 }
 
@@ -115,104 +187,82 @@ struct Home: View {
     @EnvironmentObject var updates: Updates
     let open: (Site?,String?) -> Void
     @State private var filters: Site?
-    @State private var settings = false
+    @State private var settings = UserDefaults.standard.bool(forKey:"settings")
 
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:16) {
+            VStack(alignment:.leading,spacing:0) {
                 HStack(spacing:10) {
-                    Mascot(size:50)
-                        .padding(6)
-                        .background(LinearGradient(colors:[Color(hex:"FF8A3D"),Color(hex:"FF4B2E")],startPoint:.topLeading,endPoint:.bottomTrailing),
-                                    in:RoundedRectangle(cornerRadius:19,style:.continuous))
-                    Text("Quiet Feed").font(.system(size:30,weight:.heavy,design:.rounded))
-                        .minimumScaleFactor(0.7).lineLimit(1)
+                    Image("Mark").resizable().frame(width:30,height:30).clipShape(RoundedRectangle(cornerRadius:7,style:.continuous)).accessibilityHidden(true)
+                    Text("Quiet Feed").font(.strong(17))
                     Spacer()
-                    Button { settings = true } label: {
-                        Image(systemName:"gearshape.fill").font(.title3).frame(width:46,height:46).background(Color.card,in:Circle())
-                    }.accessibilityLabel("Settings")
+                    Button { settings = true } label: { Text("Settings").font(.plain(17)).underline(color:.rule).frame(minHeight:44) }
                 }
-                if let version = updates.available { update(version) }
-                if let site = choices.favourite { banner(site) } else {
-                    Text("Pick an app to get going. The one you use most will land up here.")
-                        .font(.system(.title3,design:.rounded).weight(.semibold))
-                        .foregroundStyle(.secondary).padding(.vertical,8)
-                }
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:12)],spacing:12) {
-                    ForEach(Site.all) { tile($0) }
-                }
-            }.padding(.horizontal,18).padding(.vertical,12)
+                if let version = updates.available { update(version).padding(.top,14) }
+                top.padding(.top,40).padding(.bottom,38)
+                ForEach(Site.all) { row($0) }
+                Rule()
+            }.padding(.horizontal,20).padding(.vertical,8)
         }
-        .background(Color.backdrop.ignoresSafeArea())
-        .buttonStyle(Squish())
+        .foregroundColor(.words)
+        .background(Color.page.ignoresSafeArea())
+        .buttonStyle(Press())
         .toolbar(.hidden,for:.navigationBar)
         .sheet(item:$filters) { Controls(site:$0) }
         .sheet(isPresented:$settings) { SettingsView() }
     }
 
-    private func hidden(_ site: Site) -> String {
-        let count = choices.settings(for:site).values.filter { $0 }.count
-        return count == 0 ? "Nothing filtered" : "\(count) filter\(count == 1 ? "" : "s") on"
-    }
-
-    private func banner(_ site: Site) -> some View {
-        VStack(alignment:.leading,spacing:16) {
-            Button { open(site,nil) } label: {
-                VStack(alignment:.leading,spacing:2) {
-                    Text("Your most used").font(.system(.subheadline,design:.rounded).weight(.semibold)).opacity(0.9)
-                    Text(site.name).font(.system(size:38,weight:.heavy,design:.rounded))
-                }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-            }
-            HStack(spacing:8) {
-                ForEach(site.links.filter { $0[1] != "/" },id:\.self) { link in
-                    Button { open(site,link[1]) } label: {
-                        Text(link[0]).font(.system(.subheadline,design:.rounded).weight(.bold)).foregroundColor(.ink)
-                            .padding(.horizontal,16).frame(minHeight:44).background(Color.white,in:Capsule())
-                    }
-                }
-            }
-        }
-        .padding(20).foregroundColor(.white)
-        .background(alignment:.trailing) {
-            Image(systemName:site.symbol).font(.system(size:150,weight:.bold)).foregroundColor(.white.opacity(0.16))
-                .rotationEffect(.degrees(-12)).offset(x:34,y:14).accessibilityHidden(true)
-        }
-        .background(site.gradient)
-        .clipShape(RoundedRectangle(cornerRadius:30,style:.continuous))
-    }
-
-    private func tile(_ site: Site) -> some View {
-        Button { open(site,nil) } label: {
+    @ViewBuilder private var top: some View {
+        if let site = choices.favourite {
             VStack(alignment:.leading,spacing:0) {
-                Image(systemName:site.symbol).font(.system(size:22,weight:.bold)).foregroundColor(.white)
-                    .frame(width:48,height:48).background(site.gradient,in:RoundedRectangle(cornerRadius:16,style:.continuous))
-                Spacer(minLength:18)
-                Text(site.name).font(.system(.title3,design:.rounded).weight(.bold))
-                Text(hidden(site)).font(.system(.footnote,design:.rounded)).foregroundStyle(.secondary)
+                Button { open(site,nil) } label: {
+                    VStack(alignment:.leading,spacing:6) {
+                        Text("Most used").font(.plain(17)).foregroundColor(.soft)
+                        Text(site.name).font(.loud(60)).tracking(-1.8).lineLimit(1).minimumScaleFactor(0.5)
+                    }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                }
+                HStack(spacing:10) {
+                    ForEach(site.links.filter { $0[1] != "/" },id:\.self) { link in
+                        Button { open(site,link[1]) } label: {
+                            Text(link[0]).font(.strong(16)).padding(.horizontal,16).frame(minHeight:46)
+                                .overlay { RoundedRectangle(cornerRadius:8).stroke(Color.words,lineWidth:1.5) }
+                        }
+                    }
+                }.padding(.top,20)
             }
-            .padding(16).frame(maxWidth:.infinity,minHeight:136,alignment:.leading)
-            .background(Color.card,in:RoundedRectangle(cornerRadius:26,style:.continuous))
-            .contentShape(Rectangle())
+        } else {
+            VStack(alignment:.leading,spacing:12) {
+                Text("Pick an app.").font(.loud(44)).tracking(-1.2).minimumScaleFactor(0.6).lineLimit(1)
+                Text("The one you open most goes up here.").font(.plain(18)).foregroundColor(.soft)
+            }
         }
-        .overlay(alignment:.topTrailing) {
+    }
+
+    private func row(_ site: Site) -> some View {
+        let count = choices.settings(for:site).values.filter { $0 }.count
+        return HStack(spacing:0) {
+            Button { open(site,nil) } label: {
+                HStack(spacing:16) {
+                    Logo(site:site,size:34)
+                    Text(site.name).font(.strong(21))
+                    Spacer(minLength:0)
+                }.frame(minHeight:68).contentShape(Rectangle())
+            }
             Button { filters = site } label: {
-                Image(systemName:"slider.horizontal.3").font(.system(size:17,weight:.semibold)).foregroundStyle(.secondary)
-                    .frame(width:48,height:48).contentShape(Rectangle())
-            }.padding(6).accessibilityLabel("\(site.name) filters")
-        }
+                Text(count == 1 ? "1 filter" : "\(count) filters").font(.plain(16)).foregroundColor(.soft)
+                    .underline(color:.rule).frame(minHeight:68).padding(.leading,16).contentShape(Rectangle())
+            }.accessibilityLabel("\(site.name), \(count) filters on. Change filters")
+        }.overlay(alignment:.top) { Rule() }
     }
 
     private func update(_ version: String) -> some View {
         HStack {
-            Text("Version \(version) is ready").font(.system(.headline,design:.rounded))
+            Text("Version \(version) is ready").font(.plain(17))
             Spacer()
-            Button { updates.install() } label: {
-                Text("Update").font(.system(.subheadline,design:.rounded).weight(.bold)).foregroundColor(.white)
-                    .padding(.horizontal,18).frame(minHeight:44).background(Color.ink,in:Capsule())
-            }
+            Button { updates.install() } label: { Text("Update").font(.strong(17)).underline().frame(minHeight:50).padding(.leading,20) }
         }
-        .foregroundColor(.ink).padding(.leading,18).padding(8)
-        .background(Color.sun,in:RoundedRectangle(cornerRadius:26,style:.continuous))
+        .foregroundColor(.page).padding(.horizontal,16)
+        .background(Color.words,in:RoundedRectangle(cornerRadius:8))
     }
 }
 
@@ -238,68 +288,55 @@ struct Controls: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:18) {
-                if go != nil { switcher }
-                HStack {
-                    Text("\(site.name) filters").font(.system(.title2,design:.rounded).weight(.heavy)).accessibilityAddTraits(.isHeader)
+            VStack(alignment:.leading,spacing:0) {
+                if go != nil { switcher.padding(.bottom,26) }
+                HStack(alignment:.firstTextBaseline) {
+                    Text(site.name).font(.loud(34)).tracking(-0.8).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("Reset") { choices.reset(site) }
-                        .font(.system(.subheadline,design:.rounded).weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(minWidth:44,minHeight:44)
+                    Button { choices.reset(site) } label: { Text("Reset").font(.plain(17)).underline(color:.rule).frame(minWidth:44,minHeight:44) }
                         .accessibilityLabel("Reset \(site.name) filters")
+                }.padding(.bottom,8)
+                ForEach(site.rules) { rule in
+                    Toggle(isOn:choices.binding(site,rule)) { Text(rule.label).font(.plain(18)) }
+                        .tint(.switchedOn).frame(minHeight:54)
+                        .overlay(alignment:.top) { Rule() }
+                        .accessibilityHint(rule.note)
                 }
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:10)],spacing:10) {
-                    ForEach(site.rules) { toggle($0) }
-                }
-            }.padding(.horizontal,18).padding(.top,26).padding(.bottom,16)
+                Rule()
+            }.padding(.horizontal,20).padding(.top,28).padding(.bottom,16)
         }
-        .background(Color.backdrop.ignoresSafeArea())
-        .buttonStyle(Squish())
+        .foregroundColor(.words)
+        .background(Color.page.ignoresSafeArea())
+        .buttonStyle(Press())
         .presentationDetents([.fraction(0.66),.large])
         .presentationDragIndicator(.visible)
     }
 
     private var switcher: some View {
         HStack(spacing:0) {
-            spot("Home",selected:false) { go?(nil,nil) } icon: {
-                Image(systemName:"house.fill").foregroundColor(.ink).frame(width:44,height:44)
-                    .background(Color.sun,in:RoundedRectangle(cornerRadius:15,style:.continuous))
-            }
+            spot("Home",selected:false) { go?(nil,nil) } icon: { Image(systemName:"house.fill").font(.system(size:23)).frame(width:36,height:36) }
             ForEach(Site.all) { other in
-                spot(other.name,selected:other.id == site.id) { go?(other,nil) } icon: {
-                    Image(systemName:other.symbol).foregroundColor(.white).frame(width:44,height:44)
-                        .background(other.gradient,in:RoundedRectangle(cornerRadius:15,style:.continuous))
-                }
+                spot(other.name,selected:other.id == site.id) { go?(other,nil) } icon: { Logo(site:other,size:36) }
             }
         }
     }
 
     private func spot<Icon:View>(_ name:String, selected:Bool, action:@escaping () -> Void, @ViewBuilder icon:() -> Icon) -> some View {
         Button(action:action) {
-            icon().font(.system(size:18,weight:.bold)).padding(3)
-                .overlay { if selected { RoundedRectangle(cornerRadius:18,style:.continuous).stroke(Color.coral,lineWidth:3) } }
-                .frame(maxWidth:.infinity)
+            VStack(spacing:7) {
+                icon()
+                (selected ? Color.words : .clear).frame(width:36,height:3)
+            }.frame(maxWidth:.infinity,minHeight:48).contentShape(Rectangle())
         }
         .accessibilityLabel(name).accessibilityAddTraits(selected ? .isSelected : [])
     }
+}
 
-    private func toggle(_ rule: Site.Rule) -> some View {
-        let value = choices.binding(site,rule)
-        let on = value.wrappedValue
-        return Button {
-            UIImpactFeedbackGenerator(style:.light).impactOccurred()
-            withAnimation(.spring(response:0.3,dampingFraction:0.7)) { value.wrappedValue.toggle() }
-        } label: {
-            HStack(spacing:8) {
-                Text(rule.label).font(.system(.subheadline,design:.rounded).weight(.semibold)).multilineTextAlignment(.leading)
-                Spacer(minLength:0)
-                Image(systemName:on ? "checkmark.circle.fill" : "circle").font(.title3).opacity(on ? 1 : 0.35)
-            }
-            .foregroundColor(on ? .ink : .primary)
-            .padding(.horizontal,14).padding(.vertical,9).frame(maxWidth:.infinity,minHeight:58)
-            .background(on ? Color.sun : Color.card,in:RoundedRectangle(cornerRadius:19,style:.continuous))
-        }
-        .accessibilityLabel(rule.label).accessibilityValue(on ? "On" : "Off").accessibilityHint(rule.note)
+extension UIColor {
+    var isDark: Bool {
+        var white: CGFloat = 1
+        getWhite(&white,alpha:nil)
+        return white < 0.5
     }
 }
 
@@ -308,6 +345,7 @@ struct Reader: View {
     let go: (Site?,String?) -> Void
     @EnvironmentObject private var choices: Choices
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("showSiteMenuButton") private var showButton = false
     @AppStorage("hasSeenSiteMenuTip") private var seenTip = false
     @State private var showTip = false
@@ -332,13 +370,17 @@ struct Reader: View {
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .overlay {
                     if let failure = browser.failure {
-                        VStack(spacing:14) {
-                            Mascot(size:96)
-                            Text("Couldn’t open this page").font(.system(.title2,design:.rounded).weight(.heavy))
-                            Text(failure).font(.subheadline).multilineTextAlignment(.center)
-                            Button("Try again") { browser.reload() }.buttonStyle(.borderedProminent)
-                            Button("Go home") { go(nil,nil) }
-                        }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.backdrop)
+                        VStack(alignment:.leading,spacing:14) {
+                            Text("This page didn’t open.").font(.loud(34)).tracking(-0.8)
+                            Text(failure).font(.plain(17)).foregroundColor(.soft)
+                            HStack(spacing:22) {
+                                Button { browser.reload() } label: {
+                                    Text("Try again").font(.strong(17)).foregroundColor(.page).padding(.horizontal,20).frame(minHeight:50)
+                                        .background(Color.words,in:RoundedRectangle(cornerRadius:8))
+                                }
+                                Button { go(nil,nil) } label: { Text("Go home").font(.plain(17)).underline().frame(minHeight:50) }
+                            }.padding(.top,8)
+                        }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading).foregroundColor(.words).background(Color.page)
                     }
                 }
                 .overlay(alignment:.trailing) {
@@ -350,18 +392,22 @@ struct Reader: View {
                         }.accessibilityLabel("Quiet Feed menu")
                     } else if showTip {
                         Button { handle(.menu) } label: {
-                            HStack(spacing:10) {
-                                Image(systemName:"arrow.left")
-                                Text("Swipe in from here for\nfilters and your other apps").multilineTextAlignment(.leading)
-                            }
-                            .font(.system(.subheadline,design:.rounded).weight(.bold)).foregroundColor(.ink)
-                            .padding(.horizontal,16).padding(.vertical,12)
-                            .background(Color.sun,in:RoundedRectangle(cornerRadius:20,style:.continuous))
+                            Text("Swipe in from this edge for\nfilters and your other apps").multilineTextAlignment(.leading)
+                                .font(.strong(16)).foregroundColor(.page).padding(16)
+                                .background(Color.words,in:RoundedRectangle(cornerRadius:8))
                         }.padding(.trailing,10).transition(.move(edge:.trailing).combined(with:.opacity))
                     }
                 }
         }
-        .background(Color.backdrop.ignoresSafeArea())
+        // The strips beside the page take its own colour. Where that would hide the
+        // clock, the top keeps the app's.
+        .background {
+            VStack(spacing:0) {
+                let dark = browser.pageColor.isDark
+                dark == (scheme == .dark) ? Color(uiColor:browser.pageColor) : Color.page
+                Color(uiColor:browser.pageColor)
+            }.ignoresSafeArea()
+        }
         .toolbar(.hidden,for:.navigationBar)
         .onAppear {
             browser.start(settings)
@@ -415,45 +461,48 @@ struct Reader: View {
 
 struct SettingsView: View {
     @EnvironmentObject var updates:Updates
-    @Environment(\.dismiss) private var dismiss
     @State private var clear = false
     @AppStorage("showSiteMenuButton") private var showButton = false
     @State private var copied = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Show menu button",isOn:$showButton)
-                } footer: {
-                    Text("Swipe in from the right edge for filters and your other apps, or turn this on to keep a button there. Swipe in from the left edge to go back. Pull down to refresh.")
+        ScrollView {
+            VStack(alignment:.leading,spacing:0) {
+                Text("Settings").font(.loud(34)).tracking(-0.8).padding(.bottom,16).accessibilityAddTraits(.isHeader)
+                Toggle(isOn:$showButton) { Text("Show menu button").font(.plain(18)) }
+                    .tint(.switchedOn).frame(minHeight:56).overlay(alignment:.top) { Rule() }
+                if let version = updates.available { line("Update to \(version)") { updates.install() } }
+                else { line(updates.checking ? "Checking…" : "Check for updates") { Task { await updates.check(manual:true) } } }
+                line(copied ? "Source URL copied" : "Copy AltStore or SideStore source") {
+                    UIPasteboard.general.string = Distribution.source.absoluteString
+                    copied = true
                 }
-                Section {
-                    Button(updates.checking ? "Checking…" : "Check for updates") { Task { await updates.check(manual:true) } }.disabled(updates.checking)
-                    if let version = updates.available { Button("Update to \(version)") { updates.install() } }
-                    Button(copied ? "Source URL copied" : "Copy AltStore / SideStore source") {
-                        UIPasteboard.general.string = Distribution.source.absoluteString
-                        copied = true
-                    }
-                    Link("Star Quiet Feed on GitHub",destination:Distribution.repo)
-                } footer: {
-                    Text("Version \(Distribution.version), build \(Distribution.build). Quiet Feed checks GitHub for updates when you open it, at most once an hour.")
-                }
-                Section {
-                    Button("Clear website data",role:.destructive) { clear = true }
-                } footer: {
-                    Text("Signs you out of every app in Quiet Feed. Your filters stay as they are.")
-                }
-            }
-            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
-            .confirmationDialog("Clear cookies and site data for every app?",isPresented:$clear,titleVisibility:.visible) {
-                Button("Clear and sign out",role:.destructive) {
-                    Pool.shared.empty()
-                    WKWebsiteDataStore.default().removeData(ofTypes:WKWebsiteDataStore.allWebsiteDataTypes(),modifiedSince:.distantPast) {}
-                }
-            }
-            .alert(item:$updates.notice) { Alert(title:Text($0.title),message:Text($0.text)) }
+                line("Star Quiet Feed on GitHub") { UIApplication.shared.open(Distribution.repo) }
+                line("Clear website data",color:Color(hex:"D7263D")) { clear = true }
+                Rule()
+                VStack(alignment:.leading,spacing:12) {
+                    Text("Inside an app, swipe in from the right edge for filters and your other apps. Swipe in from the left to go back. Pull down to refresh.")
+                    Text("Version \(Distribution.version), build \(Distribution.build). Quiet Feed checks GitHub for updates once a day. The daily total shows how many people use it, with nothing about you.")
+                }.font(.plain(15)).foregroundColor(.soft).padding(.top,18)
+            }.padding(20).padding(.top,12)
         }
+        .foregroundColor(.words)
+        .background(Color.page.ignoresSafeArea())
+        .buttonStyle(Press())
+        .presentationDetents([.fraction(0.75),.large])
+        .presentationDragIndicator(.visible)
+        .confirmationDialog("Clear cookies and site data for every app?",isPresented:$clear,titleVisibility:.visible) {
+            Button("Clear and sign out",role:.destructive) {
+                Pool.shared.empty()
+                WKWebsiteDataStore.default().removeData(ofTypes:WKWebsiteDataStore.allWebsiteDataTypes(),modifiedSince:.distantPast) {}
+            }
+        } message: { Text("This signs you out of every app in Quiet Feed. Your filters stay as they are.") }
+        .alert(item:$updates.notice) { Alert(title:Text($0.title),message:Text($0.text)) }
+    }
+
+    private func line(_ text: String, color: Color = .words, action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            Text(text).font(.plain(18)).foregroundColor(color).frame(maxWidth:.infinity,minHeight:56,alignment:.leading).contentShape(Rectangle())
+        }.overlay(alignment:.top) { Rule() }
     }
 }

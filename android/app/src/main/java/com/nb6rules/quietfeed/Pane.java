@@ -19,6 +19,7 @@ import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayInputStream;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -31,6 +32,7 @@ final class Pane extends WebView {
         void address(Pane pane, String host);
         void failed(Pane pane, String reason);
         void loaded(Pane pane);
+        void sampled(Pane pane, int top, int bottom);
         void gone(Pane pane);
         void pulling(float amount);
         void fullscreen(View view, WebChromeClient.CustomViewCallback done);
@@ -47,6 +49,7 @@ final class Pane extends WebView {
     private ScriptHandler handler;
     private String applied = "";
     private volatile boolean blockAds, blockApps;
+    private static volatile boolean blockWorkerAds;
     private float startY, pull;
     private boolean atTop;
 
@@ -56,7 +59,15 @@ final class Pane extends WebView {
         this.store = store;
         this.host = host;
         filters = Site.asset(context, "Filters.js");
-        if (ads == null) ads = adPattern(context);
+        if (ads == null) {
+            ads = adPattern(context);
+            // Requests from a site's background worker skip shouldInterceptRequest below.
+            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(new android.webkit.ServiceWorkerClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                    return blockWorkerAds ? blocked(request) : null;
+                }
+            });
+        }
         WebSettings settings = getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -85,7 +96,7 @@ final class Pane extends WebView {
         String next = store.json(site);
         if (next.equals(applied)) return;
         applied = next;
-        blockAds = store.on(site, "ads");
+        blockAds = blockWorkerAds = store.on(site, "ads");
         blockApps = store.on(site, "app");
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             if (handler != null) handler.remove();
@@ -93,6 +104,34 @@ final class Pane extends WebView {
                 Set.of("https://" + site.root(), "https://*." + site.root()));
         }
         if (getUrl() != null) evaluateJavascript("globalThis.quietFeedApply?.(" + applied + ")", null);
+    }
+
+    private static WebResourceResponse blocked(WebResourceRequest request) {
+        return !ads.matcher(request.getUrl().toString()).find() ? null
+            : new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
+    }
+
+    /** Reads the colours at the top and bottom edges of the page. */
+    void sample() {
+        evaluateJavascript("(()=>{const at=y=>{for(let e=document.elementFromPoint(innerWidth/2,y);e;e=e.parentElement){"
+            + "const c=getComputedStyle(e).backgroundColor.match(/[\\d.]+/g);if(c&&(c.length<4||+c[3]>.5))return c.slice(0,3).map(Math.round).join()}return ''};"
+            + "return at(2)+'|'+at(innerHeight-2)})()", result -> {
+            String[] sides = result == null ? new String[0] : result.replace("\"", "").split("\\|", -1);
+            if (sides.length != 2 || getUrl() == null) return;
+            int plain = new Ui(getContext()).backdrop;
+            host.sampled(this, color(sides[0], plain), color(sides[1], plain));
+        });
+    }
+    private static int color(String text, int plain) {
+        try {
+            String[] rgb = text.split(",");
+            return android.graphics.Color.rgb(Integer.parseInt(rgb[0]), Integer.parseInt(rgb[1]), Integer.parseInt(rgb[2]));
+        } catch (RuntimeException error) { return plain; }
+    }
+    private void sampleSoon() { for (int wait : new int[]{150, 900, 2500}) postDelayed(this::sample, wait); }
+
+    @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        return super.onApplyWindowInsets(android.os.Build.VERSION.SDK_INT >= 30 ? android.view.WindowInsets.CONSUMED : insets.consumeSystemWindowInsets());
     }
 
     // Pull down at the top of the page to refresh. Chromium reports overscroll
@@ -129,15 +168,18 @@ final class Pane extends WebView {
             Uri url = request.getUrl();
             String name = url.getHost() == null ? "" : url.getHost().toLowerCase(java.util.Locale.ROOT);
             // intent: and vnd.youtube: links would leave for the installed app.
-            if (!"https".equals(url.getScheme())) return true;
+            if (!"https".equals(url.getScheme())) {
+                // Films that only play in the YouTube app link to it in the player.
+                boolean youtube = "vnd.youtube".equals(url.getScheme()) || "intent".equals(url.getScheme()) && url.toString().contains("package=com.google.android.youtube");
+                if (youtube && request.hasGesture() && getUrl() != null) host.external(Uri.parse(getUrl()));
+                return true;
+            }
             if (site.owns(name) || SIGN_IN.contains(name)) return false;
             if (!(blockApps && pushesApp(name)) && request.hasGesture()) host.external(url);
             return true;
         }
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (blockAds && !request.isForMainFrame() && ads.matcher(request.getUrl().toString()).find())
-                return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
-            return null;
+            return blockAds && !request.isForMainFrame() ? blocked(request) : null;
         }
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
             String name = Uri.parse(url).getHost();
@@ -145,7 +187,8 @@ final class Pane extends WebView {
             // Older WebView versions cannot add a script before the page starts.
             if (handler == null && name != null && site.owns(name)) evaluateJavascript(script(), null);
         }
-        @Override public void onPageFinished(WebView view, String url) { host.loaded(Pane.this); }
+        @Override public void onPageFinished(WebView view, String url) { host.loaded(Pane.this); sampleSoon(); }
+        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { sampleSoon(); }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) host.failed(Pane.this, error.getDescription().toString());
         }
@@ -158,6 +201,13 @@ final class Pane extends WebView {
     private final class Chrome extends WebChromeClient {
         @Override public void onShowCustomView(View view, CustomViewCallback done) { host.fullscreen(view, done); }
         @Override public void onHideCustomView() { host.fullscreen(null, null); }
+        // Standard copy protection, which some videos need to play at all.
+        @Override public void onPermissionRequest(android.webkit.PermissionRequest request) {
+            String name = request.getOrigin().getHost();
+            if (name != null && site.owns(name) && List.of(request.getResources()).contains(android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+                request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});
+            else request.deny();
+        }
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result, FileChooserParams params) {
             return host.choose(result, params);
         }

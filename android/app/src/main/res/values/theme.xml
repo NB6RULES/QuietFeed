@@ -7,5 +7,5 @@
     <item name="android:windowLightNavigationBar" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">true</item>
     <item name="android:colorAccent">#FF5633</item>
   </style>
-  <color name="backdrop">#F5F3FB</color>
+  <color name="backdrop">#FFFFFF</color>
 </resources>

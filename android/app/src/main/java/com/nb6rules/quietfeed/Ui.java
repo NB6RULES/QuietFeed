@@ -8,25 +8,24 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Small view helpers and the palette. */
+/** Small view helpers and the palette: ink on white, colour only from the logos. */
 final class Ui {
-    static final int INK = 0xFF1D1638, SUN = 0xFFFFD045, CORAL = 0xFFFF5633;
+    static final int INK = 0xFF17151C, SUN = 0xFFFFD045, CORAL = 0xFFFF5633;
     final Context context;
     final boolean dark;
-    final int text, quiet, card, backdrop;
+    final int text, quiet, rule, backdrop;
 
     Ui(Context context) {
         this.context = context;
         dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        text = dark ? 0xFFF7F4FF : INK;
-        quiet = dark ? 0xFFB4ABCF : 0xFF645C80;
-        card = dark ? 0xFF241C3F : 0xFFFFFFFF;
-        backdrop = dark ? 0xFF120D22 : 0xFFF5F3FB;
+        text = dark ? 0xFFF4F3F6 : INK;
+        quiet = dark ? 0xFFAAA6B4 : 0xFF66626F;
+        rule = dark ? 0xFF3B3843 : 0xFFD9D7DE;
+        backdrop = dark ? INK : 0xFFFFFFFF;
     }
 
     int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
@@ -44,8 +43,41 @@ final class Ui {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(context.getResources().getFont(bold ? R.font.fredoka_bold : R.font.fredoka_medium));
+        view.setTypeface(context.getResources().getFont(bold ? R.font.archivo_semibold : R.font.archivo_regular));
         view.setIncludeFontPadding(false);
+        return view;
+    }
+
+    /** Big heavy type, shrunk to one line where it has to be. */
+    TextView loud(String value, float size) {
+        TextView view = label(value, size, true, text);
+        view.setTypeface(context.getResources().getFont(R.font.archivo_loud));
+        view.setLetterSpacing(-.025f);
+        view.setMaxLines(1);
+        return view;
+    }
+
+    TextView link(String value) {
+        TextView view = label(value, 17, false, text);
+        view.setPaintFlags(view.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    TextView button(String value, boolean filled) {
+        TextView view = label(value, 16, true, filled ? backdrop : text);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(17), 0, dp(17), 0);
+        GradientDrawable shape = shape(8, filled ? text : 0);
+        shape.setStroke(dp(1.5f), text);
+        view.setBackground(shape);
+        return view;
+    }
+
+    View line() {
+        View view = new View(context);
+        view.setBackgroundColor(rule);
+        view.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         return view;
     }
 
@@ -75,7 +107,7 @@ final class Ui {
         return p;
     }
 
-    /** A tap that squishes. */
+    /** A tap that dims. */
     @SuppressLint("ClickableViewAccessibility")
     static <V extends View> V tap(V view, String name, Runnable action) {
         if (name != null) view.setContentDescription(name);
@@ -83,9 +115,9 @@ final class Ui {
         view.setOnClickListener(v -> action.run());
         view.setOnTouchListener((v, event) -> {
             int kind = event.getActionMasked();
-            if (kind == MotionEvent.ACTION_DOWN) v.animate().scaleX(.95f).scaleY(.95f).setDuration(90);
+            if (kind == MotionEvent.ACTION_DOWN) v.animate().alpha(.45f).setDuration(60);
             else if (kind == MotionEvent.ACTION_UP || kind == MotionEvent.ACTION_CANCEL)
-                v.animate().scaleX(1).scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(3));
+                v.animate().alpha(1).setDuration(200);
             return false;
         });
         return view;

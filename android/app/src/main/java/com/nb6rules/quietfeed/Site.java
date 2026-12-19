@@ -14,7 +14,7 @@ final class Site {
     record Rule(String id, String label, String note, boolean on) {}
     record Link(String name, String path) {}
 
-    final String id, name, domain, json;
+    final String id, name, domain, iconHost, json;
     final int[] colors = new int[2];
     final int icon;
     final List<Rule> rules = new ArrayList<>();
@@ -24,6 +24,7 @@ final class Site {
         id = data.getString("id");
         name = data.getString("name");
         domain = data.getString("domain");
+        iconHost = data.getString("icon");
         json = data.toString();
         for (int i = 0; i < 2; i++) colors[i] = Color.parseColor("#" + data.getJSONArray("colors").getString(i));
         JSONArray groups = data.getJSONArray("groups");

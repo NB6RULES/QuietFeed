@@ -4,6 +4,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +22,7 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Finds, checks and installs new versions from GitHub Releases. */
@@ -33,7 +35,8 @@ final class Updater {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private JSONObject release;
-    private long lastCheck;
+    private final SharedPreferences prefs;
+    private boolean checking;
     private boolean waitingForPermission;
 
     String version;      // the newer version, when there is one
@@ -44,30 +47,54 @@ final class Updater {
         this.context = context.getApplicationContext();
         this.changed = changed;
         current = this;
+        prefs = context.getSharedPreferences("quietfeed", Context.MODE_PRIVATE);
+        // Saved, because a day can pass before the next check.
+        try { found(new JSONObject(prefs.getString("release", "{}"))); }
+        catch (JSONException error) { /* Nothing saved yet. */ }
     }
 
     private void post(Runnable change) { main.post(() -> { change.run(); changed.run(); }); }
     void close() { work.shutdownNow(); if (current == this) current = null; }
 
+    private boolean found(JSONObject item) throws JSONException {
+        boolean newer = item.optInt("versionCode") > BuildConfig.VERSION_CODE;
+        release = newer ? item : null;
+        version = newer ? item.getString("version") : null;
+        return newer;
+    }
+
+    /**
+     * The automatic check runs once a day and reads its own file. GitHub counts
+     * downloads of that file, and the total is the number of phones that opened
+     * the app that day. Nothing about the phone is sent.
+     */
     void check(boolean manual) {
-        long now = System.currentTimeMillis();
-        if (progress != null || !manual && now - lastCheck < 3600_000) return;
+        long today = System.currentTimeMillis() / 86400_000;
+        if (progress != null || checking) return;
+        // Build checks are not people.
+        if (!manual && (BuildConfig.DEBUG || prefs.getLong("checkedDay", 0) == today)) return;
+        checking = true;
         if (manual) { message = "Checking…"; changed.run(); }
         work.execute(() -> {
             try {
-                HttpURLConnection link = open(BASE + "latest/download/android.json");
-                JSONObject found;
-                try (InputStream in = link.getInputStream()) { found = new JSONObject(new String(Site.bytes(in), "UTF-8")); }
-                boolean newer = found.getInt("versionCode") > BuildConfig.VERSION_CODE;
-                String name = found.getString("version");
+                HttpURLConnection link = open(BASE + "latest/download/" + (manual ? "android.json" : "daily-android.json"));
+                JSONObject item;
+                try (InputStream in = link.getInputStream()) { item = new JSONObject(new String(Site.bytes(in), "UTF-8")); }
+                item.getInt("versionCode");
+                item.getString("version");
+                SharedPreferences.Editor edit = prefs.edit().putString("release", item.toString());
+                if (!manual) edit.putLong("checkedDay", today);
+                edit.apply();
                 post(() -> {
-                    lastCheck = now;
-                    release = newer ? found : null;
-                    version = newer ? name : null;
-                    message = manual && !newer ? "You’re up to date" : null;
+                    checking = false;
+                    try { message = !found(item) && manual ? "You’re up to date" : null; }
+                    catch (JSONException error) { message = null; }
                 });
             } catch (Exception error) {
-                if (manual) post(() -> message = "Couldn’t check for updates. Try again later.");
+                post(() -> {
+                    checking = false;
+                    if (manual) message = "Couldn’t check for updates. Try again later.";
+                });
             }
         });
     }

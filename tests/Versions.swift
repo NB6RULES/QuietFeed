@@ -12,6 +12,8 @@ import Foundation
         precondition(Catalog.newer("2.0.0",than:"1.99.99"))
         precondition(!Catalog.newer("1.0.0",than:"1.0.0"))
         precondition(!Catalog.newer("1.0.1",than:"1.0.2"))
+        precondition((try? Catalog.valid("1.2.3")) == "1.2.3" && (try? Catalog.valid("1.2")) == nil && (try? Catalog.valid(nil)) == nil)
+        precondition(Day.number(Date(timeIntervalSince1970: 86399)) == 0 && Day.number(Date(timeIntervalSince1970: 86400)) == 1)
         // The banner follows recent habits, not an old record.
         var usage = Usage()
         let day = { (n: Double) in Date(timeIntervalSince1970: n * 86400) }
