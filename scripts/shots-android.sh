@@ -10,6 +10,7 @@ snap 1-first 8
 snap 2-youtube 30 --es open youtube
 snap 3-menu 12 --es open youtube --es menu 1
 snap 4-home 4
+adb shell input tap 960 170; sleep 2; adb exec-out screencap -p > shots/4b-settings.png
 adb shell cmd uimode night yes
 snap 5-dark 4
 snap 6-reddit 25 --es open reddit

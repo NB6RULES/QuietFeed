@@ -74,6 +74,14 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
       await apply({});
       await visible('#openapp',false);
       if (!index) {
+        // One Short in a feed must not take the whole feed with it.
+        await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend',`<ytm-tab-renderer id="tab"><ytm-rich-section-renderer id="mixed"><a id="video" href="/watch?v=2">Video</a><a id="oneShort" href="/shorts/aaaaaaaaaaa">Short</a></ytm-rich-section-renderer>
+          <ytm-rich-item-renderer id="adItem"><ad-slot-renderer>Ad</ad-slot-renderer></ytm-rich-item-renderer>
+          <ytm-video-with-context-renderer id="film"><a href="/watch?v=3">Film</a><badge-shape>Free with ads</badge-shape></ytm-video-with-context-renderer>
+          <ytm-video-with-context-renderer id="plain"><a href="/watch?v=4">Why apps are free with ads</a><badge-shape>New</badge-shape></ytm-video-with-context-renderer></ytm-tab-renderer>
+          <div id="player"><p>Watch on the <a id="inError" href="vnd.youtube://x">latest YouTube app</a></p></div>`));
+        for (const keep of ['#tab','#mixed','#video','#plain','#inError']) await visible(keep);
+        for (const gone of ['#oneShort','#adItem','#film']) await visible(gone,false);
         await visible('#short',false);
         await visible('#shelf',false);
         assert.equal(await page.locator('.ytp-skip-ad-button').textContent(),'skipped');

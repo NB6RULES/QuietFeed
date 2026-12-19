@@ -1,0 +1,29 @@
+name: Save daily totals
+on:
+  schedule:
+    - cron: '4 0 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/stats.py', '.github/workflows/stats.yml']
+permissions:
+  contents: write
+concurrency: stats
+jobs:
+  save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Add today's reading to the stats branch
+        run: |
+          cp scripts/stats.py "$RUNNER_TEMP/"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch --depth=1 origin stats; then git switch -c stats FETCH_HEAD
+          else git switch --orphan stats; fi
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 "$RUNNER_TEMP/stats.py" stats.json
+          git add stats.json
+          git diff --cached --quiet || { git commit -m "Totals for $(date -u +%F)"; git push origin stats; }

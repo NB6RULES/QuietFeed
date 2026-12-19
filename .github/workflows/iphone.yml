@@ -3,7 +3,7 @@ name: Build and publish apps
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore: ['docs/**', 'README.md', 'scripts/stats.py', 'tests/stats.py', '.github/workflows/stats.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -30,6 +30,7 @@ jobs:
           node tests/filters.cjs
           node tests/filters.cjs chromium
           python3 tests/release.py
+          python3 tests/stats.py
       - name: Select the next release version
         id: next
         env:
@@ -63,6 +64,7 @@ jobs:
           path: |
             QuietFeed.ipa
             source.json
+            daily-iphone.json
       - name: Photograph the app
         if: github.event_name == 'pull_request'
         run: scripts/shots-ios.sh
@@ -117,6 +119,7 @@ jobs:
           path: |
             QuietFeed.apk
             android.json
+            daily-android.json
       - name: Allow the emulator to use KVM
         if: github.event_name == 'pull_request'
         run: |

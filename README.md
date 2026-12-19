@@ -24,7 +24,11 @@ The unsigned [QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/late
 - Shorts, Reels, TikTok's For You, X's Explore and Reddit's Popular are hidden by default. A shared Short opens in the normal player.
 - **Block "Open app"** hides buttons and pop-ups that push the official app, and stops links from jumping to it. It matches English labels.
 
-Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. There are no analytics. Update checks contact GitHub.
+Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. The app sends no analytics. Once a month it asks Google's icon service for the six site icons, without cookies.
+
+## How many people use it
+
+Each phone checks GitHub for updates once a day by downloading a small file from the latest release. GitHub counts downloads, so the daily total is roughly how many phones opened the app. It holds no names, locations or device details. `.github/workflows/stats.yml` saves the running totals to the `stats` branch just after midnight UTC, and the [stats page](https://nb6rules.github.io/QuietFeed/stats.html) draws them. "Check for updates" in Settings reads a different file, so it isn't counted.
 
 ## How it fits together
 

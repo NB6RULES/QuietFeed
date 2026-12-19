@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as folder:
         prefix = 'Payload/QuietFeed.app/'
         for asset in ('Filters.js','Sites.json','AdRules.json','PrivacyInfo.xcprivacy'):
             zf.write(release.ROOT / 'App' / asset, prefix+asset)
-        for asset in ('QuietFeed','Assets.car'):
+        for asset in ('QuietFeed','Assets.car',*release.FONTS):
             zf.writestr(prefix+asset,b'fixture')
         zf.writestr(prefix+'Info.plist',plistlib.dumps({
             'CFBundleIdentifier':release.ID,
