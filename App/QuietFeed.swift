@@ -296,7 +296,7 @@ struct Controls: View {
                 Image(systemName:on ? "checkmark.circle.fill" : "circle").font(.title3).opacity(on ? 1 : 0.35)
             }
             .foregroundColor(on ? .ink : .primary)
-            .padding(.horizontal,14).frame(maxWidth:.infinity,minHeight:58)
+            .padding(.horizontal,14).padding(.vertical,9).frame(maxWidth:.infinity,minHeight:58)
             .background(on ? Color.sun : Color.card,in:RoundedRectangle(cornerRadius:19,style:.continuous))
         }
         .accessibilityLabel(rule.label).accessibilityValue(on ? "On" : "Off").accessibilityHint(rule.note)
