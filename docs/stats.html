@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>How many people use Quiet Feed</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{--bg:#fff;--fg:#17151c;--soft:#66626f;--rule:#d9d7de;--iphone:#1f4fff;--android:#e8590c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#17151c;--fg:#f4f3f6;--soft:#aaa6b4;--rule:#3b3843;--iphone:#5b82ff;--android:#d9600f}}
+*{box-sizing:border-box;margin:0}
+body{font:400 1.0625rem/1.5 Archivo,system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+.w{width:min(760px,100% - 40px);margin-inline:auto;padding-bottom:64px}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--iphone);outline-offset:3px}
+.top{display:flex;align-items:center;gap:10px;padding:18px 0 40px;font-weight:600;text-decoration:none}.top img{width:34px}
+h1{font-size:clamp(1.5rem,4.5vw,2rem);font-weight:600;line-height:1.15;letter-spacing:-.015em}
+.big{font-size:clamp(5rem,22vw,9rem);font-weight:800;font-stretch:112%;line-height:.95;letter-spacing:-.03em;margin:14px 0 10px}
+.soft,figcaption{color:var(--soft)}
+figure{margin:48px 0 36px}
+h2{font-size:1.25rem;font-weight:600;margin-bottom:10px}
+.key{display:flex;gap:20px;margin-bottom:18px}.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:8px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font:13px Archivo,sans-serif;fill:var(--soft)}
+.day:hover .hit,.day:focus .hit{fill:var(--fg);fill-opacity:.07}.day{outline:none}
+#tip{min-height:1.6em;margin-top:8px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 0;border-top:1px solid var(--rule)}th:first-child,td:first-child{text-align:left}thead th{border:0;font-weight:400;color:var(--soft)}
+details{margin:0 0 40px}summary{cursor:pointer;padding:10px 0;text-decoration:underline;text-decoration-color:var(--rule)}
+</style>
+</head>
+<body><div class="w">
+<a class="top" href="./"><img src="icon.svg" alt="">Quiet Feed</a>
+<main aria-busy="true">
+<h1 id="title">Loading the count</h1>
+<div class="big" id="big" aria-live="polite">&nbsp;</div>
+<p class="soft" id="sub"></p>
+<figure id="chart" hidden>
+  <h2>People per day</h2>
+  <div class="key"><span style="--c:var(--iphone)">iPhone</span><span style="--c:var(--android)">Android</span></div>
+  <div id="plot"></div><figcaption id="tip">Tap a bar to see that day.</figcaption>
+</figure>
+<details id="more" hidden><summary>Show the numbers</summary><table><thead><tr><th>Day</th><th>iPhone</th><th>Android</th><th>Total</th></tr></thead><tbody id="rows"></tbody></table></details>
+<h2 style="margin-top:36px">Downloads so far</h2>
+<p id="downloads" class="soft">Loading</p>
+<h2 style="margin-top:36px">How this is counted</h2>
+<p class="soft">Each phone asks GitHub for updates once a day, when someone opens the app. GitHub counts those requests. This page shows the totals, and nobody can see who made them. Someone with two phones counts twice, and anyone offline isn’t counted. Days run from midnight to midnight UTC.</p>
+</main></div>
+<script>
+const $ = id => document.getElementById(id), repo = 'NB6RULES/QuietFeed', DAY = 86400000;
+const files = {iphone: 'daily-iphone.json', android: 'daily-android.json', ipa: 'QuietFeed.ipa', apk: 'QuietFeed.apk'};
+const json = (url, missing) => fetch(url, {cache: 'no-store'}).then(r => r.ok ? r.json() : r.status === 404 && missing ? missing : Promise.reject(r.status));
+const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
+const name = (date, long) => new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: long ? 'long' : 'short', timeZone: 'UTC'});
+
+// Each reading is a running total taken just after midnight, so the difference
+// between two readings is the day in between. Missed days share the difference.
+function daily(history) {
+  const days = [];
+  for (let i = 1; i < history.length; i++) {
+    const a = history[i - 1], b = history[i], gap = Math.max(1, Math.round((Date.parse(b.date) - Date.parse(a.date)) / DAY));
+    for (let d = 0; d < gap; d++) days.push({date: Date.parse(a.date) + d * DAY,
+      iphone: Math.max(0, Math.round((b.iphone - a.iphone) / gap)), android: Math.max(0, Math.round((b.android - a.android) / gap))});
+  }
+  return days;
+}
+
+function draw(days) {
+  const W = $('plot').clientWidth || 340, H = 230, L = 34, base = H - 26, top = Math.max(4, ...days.map(d => d.iphone + d.android));
+  const unit = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find(u => top / u <= 4) || Math.ceil(top / 4);
+  const max = Math.ceil(top / unit) * unit, y = v => base - v / max * (base - 10);
+  const slot = (W - L) / Math.max(days.length, 7), bar = Math.min(24, slot * .7);
+  // Square at the baseline, rounded at the data end.
+  const block = (x, from, to, color, round) => { const h = y(from) - y(to), r = round ? Math.min(4, h, bar / 2) : 0; if (h <= 0) return '';
+    return `<path fill="var(--${color})" d="M${x} ${y(from)}v${r - h}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; };
+  let out = '';
+  for (let v = 0; v <= max; v += unit) out += `<path d="M${L} ${y(v)}H${W}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const every = Math.ceil(days.length / Math.max(2, Math.floor(W / 95)));
+  days.forEach((d, i) => {
+    const x = L + i * slot + (slot - bar) / 2, total = d.iphone + d.android, gap = d.iphone && d.android ? 2 * max / (base - 10) : 0;
+    const text = `${name(d.date, true)}: ${people(total)}, ${d.iphone} on iPhone and ${d.android} on Android`;
+    out += `<g class="day" tabindex="0" role="img" aria-label="${text}" data-text="${text}"><rect class="hit" x="${L + i * slot}" y="0" width="${slot}" height="${base}" fill="transparent"/>`
+      + block(x, 0, d.iphone, 'iphone', !d.android) + block(x, d.iphone + gap, Math.max(total, d.iphone + gap), 'android', true) + '</g>';
+    if ((days.length - 1 - i) % every === 0) out += `<text x="${x + bar / 2}" y="${H - 6}" text-anchor="${i === days.length - 1 && i > 5 ? 'end' : 'middle'}">${name(d.date)}</text>`;
+  });
+  $('plot').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${out}</svg>`;
+  for (const g of $('plot').querySelectorAll('.day')) for (const e of ['mouseenter', 'focus', 'click']) g.addEventListener(e, () => $('tip').textContent = g.dataset.text);
+}
+
+Promise.all([
+  json(`https://raw.githubusercontent.com/${repo}/stats/stats.json`, []),
+  json(`https://api.github.com/repos/${repo}/releases?per_page=100`).catch(() => null)
+]).then(([history, releases]) => {
+  const now = releases && Object.fromEntries(Object.entries(files).map(([key, file]) =>
+    [key, releases.flatMap(r => r.assets).filter(a => a.name === file).reduce((n, a) => n + a.download_count, 0)]));
+  const last = history.at(-1), days = daily(history).slice(-30);
+  const fresh = last && Date.now() - Date.parse(last.date) < DAY;
+  const today = now && fresh ? Math.max(0, now.iphone - last.iphone) + Math.max(0, now.android - last.android) : null;
+  if (days.length) {
+    const d = days.at(-1), n = d.iphone + d.android, recent = d.date >= Date.now() - 2 * DAY;
+    $('title').textContent = `${n === 1 ? 'Person' : 'People'} who opened Quiet Feed ${recent ? 'yesterday' : 'on ' + name(d.date, true)}`;
+    $('big').textContent = n.toLocaleString('en-GB');
+    $('sub').textContent = today === null ? '' : `${people(today)} so far today. GitHub’s count can lag behind.`;
+    $('chart').hidden = $('more').hidden = false; draw(days); addEventListener('resize', () => draw(days));
+    $('rows').innerHTML = days.slice().reverse().map(d => `<tr><td>${name(d.date, true)}</td><td>${d.iphone}</td><td>${d.android}</td><td>${d.iphone + d.android}</td></tr>`).join('');
+  } else {
+    $('title').textContent = 'People who have opened Quiet Feed today';
+    $('big').textContent = today ?? '–';
+    $('sub').textContent = 'Counting starts with version 1.1.1. The daily chart appears after the first midnight.';
+  }
+  const all = now || last;
+  $('downloads').textContent = all ? `${all.ipa.toLocaleString('en-GB')} for iPhone and ${all.apk.toLocaleString('en-GB')} for Android, including updates.` : 'Not available right now.';
+}).catch(() => {
+  $('title').textContent = 'The count didn’t load';
+  $('sub').textContent = 'GitHub may be busy. Reload the page in a few minutes.';
+  $('downloads').textContent = 'Not available right now.';
+}).finally(() => document.querySelector('main').removeAttribute('aria-busy'));
+</script>
+</body></html>

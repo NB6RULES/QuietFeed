@@ -58,6 +58,7 @@
   const nagMarker = 'data-quietfeed-app';
   const marked = new Set();
   const feedScopes = {
+    youtube: 'ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-compact-movie-renderer',
     instagram: 'article,[role="article"]',
     facebook: '[role="article"],article,[data-pagelet^="FeedUnit"],[data-sigil~="m-feed-story"],[data-ft*="top_level_post_id"],[data-type="vscroller"] > div[data-action-id]',
     tiktok: 'article,[data-e2e="recommend-list-item-container"],[data-e2e="search-card-item"]',
@@ -66,13 +67,14 @@
   // Only inspect disclosure labels inside a post. Ordinary post text that
   // mentions ads should not cause an entire thread or feed to disappear.
   const badgeSelectors = {
+    youtube: 'badge-shape,ytm-badge,yt-metadata-badge-renderer',
     instagram: 'header span,header a,header [aria-label],a[href*="/ads/"],span[role="link"],[aria-label="Sponsored" i]',
     facebook: 'a[href*="/ads/"],a[href*="ads/about"],[aria-label="Sponsored" i],header span,h3 span,h4 span,span[role="link"],a[role="link"] span,[data-sigil*="sponsored"]',
     tiktok: '[data-e2e="video-ad-label"],[data-e2e="ad-label"],[aria-label="Sponsored" i]',
     x: '[data-testid="promotedIndicator"],[data-testid="User-Name"] span,div[dir="ltr"] > span,[aria-label="Promoted" i]'
   };
   function sponsored(post) {
-    const labels = current === 'x' ? /^(ad|promoted|sponsored)$/i : /^(sponsored|paid partnership|promoted|advertisement|ad)$/i;
+    const labels = current === 'youtube' ? /^(sponsored|free with ads)$/i : current === 'x' ? /^(ad|promoted|sponsored)$/i : /^(sponsored|paid partnership|promoted|advertisement|ad)$/i;
     for (const el of post.querySelectorAll(badgeSelectors[current])) {
       if (el.closest('[data-testid="tweetText"],[data-ad-preview="message"],blockquote,[data-e2e="video-desc"],[role="comment"]')) continue;
       if (el.matches('[data-testid="promotedIndicator"],[data-e2e="video-ad-label"],[data-e2e="ad-label"],[data-sigil*="sponsored"]')) return true;
@@ -122,7 +124,7 @@
     for (const el of document.querySelectorAll(controls)) {
       if (el.hasAttribute(nagMarker) || !appLabel.test(label(el))) continue;
       // Leave post text, captions and comments alone.
-      if (el.closest('[data-testid="tweetText"],[data-ad-preview="message"],[data-e2e="video-desc"],shreddit-post [slot="text-body"],shreddit-comment,ytm-comment-renderer')) continue;
+      if (el.closest('[data-testid="tweetText"],[data-ad-preview="message"],[data-e2e="video-desc"],shreddit-post [slot="text-body"],shreddit-comment,ytm-comment-renderer,#player,#player-container-id,.player-container')) continue;
       // A pop-up can lock scrolling. Use its own decline button where there is one.
       let box = el.parentElement;
       for (let depth = 0; box && box !== document.body && depth < 8; depth++, box = box.parentElement) {
@@ -155,6 +157,10 @@
     }
     if (current !== 'youtube' || parked) return;
     if (p.skip) {
+      // Some ads have no Skip button. Move those to their end.
+      for (const v of document.querySelectorAll('.ad-showing video,.ad-interrupting video')) {
+        if (Number.isFinite(v.duration) && v.duration > 0 && v.duration - v.currentTime > .3) v.currentTime = v.duration - .1;
+      }
       const selector = '.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,ytm-skip-ad-button-renderer button,.ad-showing button[aria-label^="Skip Ad" i]';
       for (const b of document.querySelectorAll(selector)) {
         if (!b.getClientRects().length || b.matches(':disabled,[aria-disabled="true"]') || getComputedStyle(b).visibility === 'hidden') {

@@ -13,3 +13,4 @@ android.json
 android/.gradle/
 *.keystore
 shots/
+daily-*.json

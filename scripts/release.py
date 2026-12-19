@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = "NB6RULES/QuietFeed"
 BASE = f"https://github.com/{REPO}/releases"
 ID = "com.nb6rules.quietfeed"
+FONTS = [f"Archivo-{name}.ttf" for name in ("Regular", "SemiBold", "Loud")]
 ICON = f"https://raw.githubusercontent.com/{REPO}/main/App/Assets.xcassets/AppIcon.appiconset/Icon.png"
 
 
@@ -42,7 +43,7 @@ def catalog(ipa, version, history, build):
         assert info['CFBundleShortVersionString'] == version
         assert info['CFBundleVersion'] == build
         assert info['CFBundleSupportedPlatforms'] == ['iPhoneOS']
-        for name in ['QuietFeed', 'Filters.js', 'Sites.json', 'AdRules.json', 'Assets.car', 'PrivacyInfo.xcprivacy']:
+        for name in ['QuietFeed', 'Filters.js', 'Sites.json', 'AdRules.json', 'Assets.car', 'PrivacyInfo.xcprivacy', *FONTS]:
             assert package.getinfo(prefix + name).file_size > 0, name
         for name in ['Sites.json','AdRules.json']:
             assert json.loads(package.read(prefix + name)) == json.loads((ROOT / 'App' / name).read_text())
@@ -113,8 +114,11 @@ if __name__ == "__main__":
     elif sys.argv[1] == 'publish':
         output = catalog(ROOT / 'QuietFeed.ipa', sys.argv[2], history, sys.argv[3])
         (ROOT / 'source.json').write_text(json.dumps(output, indent=2) + '\n')
+        # Read once a day by each phone. Its download count is the daily user count.
+        (ROOT / 'daily-iphone.json').write_text(json.dumps({'version': sys.argv[2]}) + '\n')
     elif sys.argv[1] == 'android':
         output = android(ROOT / 'QuietFeed.apk', sys.argv[2])
-        (ROOT / 'android.json').write_text(json.dumps(output, indent=2) + '\n')
+        for name in ('android.json', 'daily-android.json'):
+            (ROOT / name).write_text(json.dumps(output, indent=2) + '\n')
     else:
         raise ValueError("Expected next, publish or android")

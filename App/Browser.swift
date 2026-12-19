@@ -10,6 +10,7 @@ import WebKit
     private var adRules: WKContentRuleList?
     private var observations = [NSKeyValueObservation]()
     @Published var address = ""
+    @Published var pageColor = UIColor.systemBackground
     @Published var failure: String?
     @Published var external: URL?
     @Published var rulesFailed = false
@@ -34,6 +35,9 @@ import WebKit
         observations = [
             web.observe(\.url, options:[.new]) { [weak self] view, _ in
                 MainActor.assumeIsolated { self?.address = view.url?.host ?? "" }
+            },
+            web.observe(\.underPageBackgroundColor, options:[.initial,.new]) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.pageColor = view.underPageBackgroundColor }
             }
         ]
     }
@@ -85,7 +89,10 @@ import WebKit
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let url = action.request.url, url.scheme == "https", let host = url.host?.lowercased() else {
-            decisionHandler(.cancel); return
+            decisionHandler(.cancel)
+            // Films that only play in the YouTube app link to it in the player.
+            if action.navigationType == .linkActivated, action.request.url?.scheme == "vnd.youtube" { external = webView.url }
+            return
         }
         let permitted = site.owns(host: host) ||
             ["accounts.google.com","consent.google.com","www.google.com","accountscenter.instagram.com","www.facebook.com","m.facebook.com","twitter.com","www.twitter.com","youtu.be"].contains(host)

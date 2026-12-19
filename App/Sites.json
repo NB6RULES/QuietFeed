@@ -3,6 +3,7 @@
     "id": "youtube",
     "name": "YouTube",
     "domain": "m.youtube.com",
+    "icon": "www.youtube.com",
     "colors": [
       "E5173F",
       "A90D36"
@@ -25,8 +26,8 @@
             "id": "ads",
             "label": "Block ads",
             "on": true,
-            "css": "ytm-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-display-ad-renderer,ytm-in-feed-ad-layout-renderer,ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-companion-slot-renderer,ytd-banner-promo-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,.ytp-ad-image-overlay,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-ad-slot-renderer)",
-            "note": "Block known ad networks and hide sponsored posts"
+            "css": "ytm-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-display-ad-renderer,ytm-in-feed-ad-layout-renderer,ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-companion-slot-renderer,ytd-banner-promo-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,.ytp-ad-image-overlay,ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ad-slot-renderer,ytm-companion-slot,ytm-rich-item-renderer:has(ad-slot-renderer),:is(ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer):has(.ytBadgeShapeAd)",
+            "note": "Block known ad networks and hide sponsored posts. Also hides free films with ads, which only play in the YouTube app"
           },
           {
             "id": "skip",
@@ -39,7 +40,7 @@
             "id": "app",
             "label": "Block “Open app”",
             "on": true,
-            "css": "ytm-mealbar-promo-renderer,ytm-upsell-dialog-renderer,ytm-app-promo-renderer,[class*=\"open-app\" i],[class*=\"openapp\" i],a[href*=\"id544007664\"],a[href*=\"id=com.google.android.youtube\"],a[href^=\"vnd.youtube\"],a[href^=\"intent:\"]",
+            "css": "ytm-mealbar-promo-renderer,ytm-upsell-dialog-renderer,ytm-app-promo-renderer,[class*=\"open-app\" i],[class*=\"openapp\" i],a[href*=\"id544007664\"],a[href*=\"id=com.google.android.youtube\"]:not(#player *,#player-container-id *,.player-container *,[class*=\"error\" i] *),a[href^=\"vnd.youtube\"]:not(#player *,#player-container-id *,.player-container *,[class*=\"error\" i] *),a[href^=\"intent:\"]:not(#player *,#player-container-id *,.player-container *,[class*=\"error\" i] *)",
             "note": "Hide buttons and pop-ups that push the YouTube app"
           }
         ]
@@ -51,7 +52,7 @@
             "id": "shorts",
             "label": "Hide Shorts",
             "on": true,
-            "css": "ytm-reel-shelf-renderer,ytd-reel-shelf-renderer,ytm-reel-item-renderer,ytd-reel-item-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,ytd-shorts,ytm-pivot-bar-item-renderer:has(a[href^=\"/shorts\"]),ytm-pivot-bar-item-renderer:has([aria-label=\"Shorts\" i]),[data-tab-identifier=\"FEshorts\"],[tab-identifier=\"FEshorts\"],a[href^=\"/shorts\"],a[href^=\"https://www.youtube.com/shorts/\"],a[href^=\"https://m.youtube.com/shorts/\"],:is(ytd-rich-section-renderer,ytm-rich-section-renderer,ytd-rich-item-renderer,ytm-rich-item-renderer,ytd-grid-video-renderer,ytd-video-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer,yt-tab-shape,ytm-tab-renderer):has(a[href^=\"/shorts\"]),ytd-rich-shelf-renderer[is-shorts],[role=\"tab\"][aria-label=\"Shorts\" i]",
+            "css": "ytm-reel-shelf-renderer,ytd-reel-shelf-renderer,ytm-reel-item-renderer,ytd-reel-item-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,ytd-shorts,ytm-pivot-bar-item-renderer:has(a[href^=\"/shorts\"]),ytm-pivot-bar-item-renderer:has([aria-label=\"Shorts\" i]),[data-tab-identifier=\"FEshorts\"],[tab-identifier=\"FEshorts\"],a[href^=\"/shorts\"],a[href^=\"https://www.youtube.com/shorts/\"],a[href^=\"https://m.youtube.com/shorts/\"],:is(ytd-rich-section-renderer,ytm-rich-section-renderer,ytd-rich-item-renderer,ytm-rich-item-renderer,ytd-grid-video-renderer,ytd-video-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer,yt-tab-shape):has(a[href^=\"/shorts\"]):not(:has(a[href^=\"/watch\"])),ytd-rich-shelf-renderer[is-shorts],[role=\"tab\"][aria-label=\"Shorts\" i],grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
             "path": "^\\/shorts(?:\\/|$)",
             "note": "Open shared Shorts in the regular player"
           },
@@ -119,6 +120,7 @@
     "id": "instagram",
     "name": "Instagram",
     "domain": "www.instagram.com",
+    "icon": "www.instagram.com",
     "colors": [
       "D62976",
       "7A35B5"
@@ -196,6 +198,7 @@
     "id": "facebook",
     "name": "Facebook",
     "domain": "m.facebook.com",
+    "icon": "www.facebook.com",
     "colors": [
       "1877F2",
       "0B49B5"
@@ -281,6 +284,7 @@
     "id": "tiktok",
     "name": "TikTok",
     "domain": "www.tiktok.com",
+    "icon": "developers.tiktok.com",
     "colors": [
       "0B8784",
       "0A4E5C"
@@ -357,6 +361,7 @@
     "id": "x",
     "name": "X",
     "domain": "x.com",
+    "icon": "x.com",
     "colors": [
       "3A3266",
       "1D1638"
@@ -425,6 +430,7 @@
     "id": "reddit",
     "name": "Reddit",
     "domain": "www.reddit.com",
+    "icon": "www.reddit.com",
     "colors": [
       "DB430E",
       "A32B06"

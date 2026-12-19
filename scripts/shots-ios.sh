@@ -39,6 +39,7 @@ snap 2-youtube 25 -open youtube
 snap 2b-unfiltered 20 -open youtube -filters '<dict><key>youtube.app</key><false/><key>youtube.shorts</key><false/></dict>'
 snap 3-menu 15 -open youtube -menu YES
 snap 4-home 5
+snap 4b-settings 5 -settings YES
 xcrun simctl ui "$device" appearance dark
 snap 5-dark 5
 snap 6-reddit 20 -open reddit

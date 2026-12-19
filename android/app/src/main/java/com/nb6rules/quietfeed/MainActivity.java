@@ -44,6 +44,7 @@ public final class MainActivity extends Activity implements Pane.Host {
     private Store store;
     private List<Site> sites;
     private Updater updater;
+    private Logos logos;
     // The last few apps stay loaded, so switching returns to where you were.
     private final LinkedHashMap<String, Pane> panes = new LinkedHashMap<>(8, .75f, true);
 
@@ -62,12 +63,13 @@ public final class MainActivity extends Activity implements Pane.Host {
         store = new Store(this);
         sites = Site.load(this);
         updater = new Updater(this, this::updateChanged);
+        logos = new Logos(this, sites, this::updateChanged);
         root = new FrameLayout(this);
-        root.setBackgroundColor(ui.backdrop);
         home = new FrameLayout(this);
         root.addView(home);
         buildReader();
         setContentView(root);
+        edges(ui.backdrop, ui.backdrop);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int l, t, r, b;
             if (Build.VERSION.SDK_INT >= 30) {
@@ -79,7 +81,8 @@ public final class MainActivity extends Activity implements Pane.Host {
             }
             if (movie != null) l = t = r = b = 0;
             view.setPadding(l, t, r, b);
-            return insets;
+            // Already applied here. Passed on, sites would add the same gap again.
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
         });
         drawHome();
         // Lets the build check photograph a screen.
@@ -96,104 +99,99 @@ public final class MainActivity extends Activity implements Pane.Host {
         home.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         LinearLayout list = ui.box(true);
-        list.setPadding(ui.dp(18), ui.dp(14), ui.dp(18), ui.dp(24));
+        list.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(28));
         scroll.addView(list);
         home.addView(scroll);
 
         LinearLayout top = ui.box(false);
-        FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(ui.shape(19, 0xFFFF8A3D, 0xFFFF4B2E));
-        badge.addView(new Mascot(this), new FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.CENTER));
-        top.addView(badge, ui.size(60, 60));
-        TextView title = ui.label("Quiet Feed", 30, true, ui.text);
-        top.addView(title, Ui.margins(ui.share(WRAP), ui.dp(12), 0, 0, 0));
-        ImageView gear = ui.icon(R.drawable.settings, ui.text, 12);
-        gear.setBackground(ui.shape(24, ui.card));
-        top.addView(Ui.tap(gear, "Settings", this::settings), ui.size(48, 48));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.mipmap.mark);
+        top.addView(mark, ui.size(30, 30));
+        top.addView(ui.label("Quiet Feed", 17, true, ui.text), Ui.margins(ui.share(WRAP), ui.dp(10), 0, 0, 0));
+        top.addView(Ui.tap(ui.link("Settings"), null, this::settings), ui.size(WRAP, 48));
         list.addView(top);
 
-        if (updater.version != null) list.addView(updateBar(), gap(16));
+        if (updater.version != null) list.addView(updateBar(), gap(14));
         Site favourite = store.favourite(sites);
-        if (favourite != null) list.addView(banner(favourite), gap(16));
+        if (favourite != null) list.addView(mostUsed(favourite), gap(38));
         else {
-            TextView hint = ui.label("Pick an app to get going. The one you use most will land up here.", 19, false, ui.quiet);
-            hint.setLineSpacing(0, 1.15f);
-            list.addView(hint, gap(22));
+            list.addView(ui.loud("Pick an app.", 42), gap(38));
+            list.addView(ui.label("The one you open most goes up here.", 18, false, ui.quiet), gap(12));
         }
-        int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 3 : 2;
-        LinearLayout row = null;
-        for (int i = 0; i < sites.size(); i++) {
-            if (i % columns == 0) { row = ui.box(false); list.addView(row, gap(i == 0 ? 16 : 12)); }
-            row.addView(tile(sites.get(i)), Ui.margins(ui.share(MATCH), i % columns == 0 ? 0 : ui.dp(12), 0, 0, 0));
+        View space = new View(this);
+        list.addView(space, ui.size(MATCH, 38));
+        for (Site site : sites) { list.addView(ui.line()); list.addView(row(site), ui.size(MATCH, WRAP)); }
+        list.addView(ui.line());
+    }
+
+    /** The site's own icon, or a plain symbol until it has loaded. */
+    private ImageView logo(Site site, float size, int pad) {
+        android.graphics.Bitmap image = logos.get(site);
+        if (image == null) {
+            ImageView icon = ui.icon(site.icon, 0xFFFFFFFF, pad);
+            icon.setBackground(ui.shape(size * .23f, site.colors[0]));
+            return icon;
         }
+        ImageView icon = new ImageView(this);
+        icon.setImageBitmap(image);
+        icon.setBackground(ui.shape(size * .23f, 0));
+        icon.setClipToOutline(true);
+        return icon;
     }
 
     private LinearLayout.LayoutParams gap(int top) { return Ui.margins(ui.size(MATCH, WRAP), 0, ui.dp(top), 0, 0); }
 
     private View updateBar() {
         LinearLayout bar = ui.box(false);
-        bar.setBackground(ui.shape(26, Ui.SUN));
-        bar.setPadding(ui.dp(18), ui.dp(8), ui.dp(8), ui.dp(8));
+        bar.setBackground(ui.shape(8, ui.text));
+        bar.setPadding(ui.dp(16), 0, ui.dp(16), 0);
         String text = updater.message != null ? updater.message : "Version " + updater.version + " is ready";
-        bar.addView(ui.label(text, 17, false, Ui.INK), ui.share(WRAP));
-        TextView button = ui.label(updater.progress != null ? updater.progress : "Update", 16, true, 0xFFFFFFFF);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(ui.dp(20), 0, ui.dp(20), 0);
-        button.setBackground(ui.shape(24, Ui.INK));
-        bar.addView(Ui.tap(button, null, updater::install), ui.size(WRAP, 48));
+        bar.addView(ui.label(text, 17, false, ui.backdrop), ui.share(WRAP));
+        TextView button = ui.link(updater.progress != null ? updater.progress : "Update");
+        button.setTextColor(ui.backdrop);
+        button.setPadding(ui.dp(18), 0, 0, 0);
+        bar.addView(Ui.tap(button, null, updater::install), ui.size(WRAP, 54));
         return bar;
     }
 
-    private View banner(Site site) {
-        FrameLayout card = new FrameLayout(this);
-        card.setBackground(ui.shape(30, site.colors));
-        card.setClipToOutline(true);
-        ImageView art = ui.icon(site.icon, 0x30FFFFFF, 0);
-        art.setRotation(-12);
-        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(ui.dp(160), ui.dp(160), Gravity.END | Gravity.CENTER_VERTICAL);
-        corner.setMarginEnd(ui.dp(-26));
-        card.addView(art, corner);
-        LinearLayout text = ui.box(true);
-        text.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
-        text.addView(ui.label("Your most used", 16, false, 0xFFFFFFFF));
-        text.addView(ui.label(site.name, 40, true, 0xFFFFFFFF), gap(2));
+    private View mostUsed(Site site) {
+        LinearLayout box = ui.box(true);
+        LinearLayout name = ui.box(true);
+        name.addView(ui.label("Most used", 17, false, ui.quiet));
+        TextView big = ui.loud(site.name, 58);
+        big.setAutoSizeTextTypeUniformWithConfiguration(28, 58, 2, android.util.TypedValue.COMPLEX_UNIT_SP);
+        name.addView(big, Ui.margins(ui.size(MATCH, 72), 0, ui.dp(4), 0, 0));
+        big.setGravity(Gravity.CENTER_VERTICAL);
+        box.addView(Ui.tap(name, "Open " + site.name + ", your most used app", () -> open(site, null)));
         LinearLayout links = ui.box(false);
         for (Site.Link link : site.links) {
             if (link.path().equals("/")) continue;
-            TextView pill = ui.label(link.name(), 15, true, Ui.INK);
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(ui.dp(17), 0, ui.dp(17), 0);
-            pill.setBackground(ui.shape(24, 0xFFFFFFFF));
-            links.addView(Ui.tap(pill, null, () -> open(site, link.path())), Ui.margins(ui.size(WRAP, 48), 0, 0, ui.dp(8), 0));
+            links.addView(Ui.tap(ui.button(link.name(), false), null, () -> open(site, link.path())), Ui.margins(ui.size(WRAP, 48), 0, 0, ui.dp(10), 0));
         }
-        text.addView(links, gap(16));
-        card.addView(text, new FrameLayout.LayoutParams(MATCH, WRAP));
-        return Ui.tap(card, "Open " + site.name + ", your most used app", () -> open(site, null));
+        box.addView(links, gap(16));
+        return box;
     }
 
-    private View tile(Site site) {
-        FrameLayout card = new FrameLayout(this);
-        card.setBackground(ui.shape(26, ui.card));
-        LinearLayout text = ui.box(true);
-        text.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(18));
-        ImageView icon = ui.icon(site.icon, 0xFFFFFFFF, 11);
-        icon.setBackground(ui.shape(16, site.colors));
-        text.addView(icon, ui.size(48, 48));
-        text.addView(ui.label(site.name, 20, true, ui.text), gap(20));
+    private View row(Site site) {
+        LinearLayout row = ui.box(false);
+        LinearLayout main = ui.box(false);
+        main.setMinimumHeight(ui.dp(68));
+        main.addView(logo(site, 34, 7), ui.size(34, 34));
+        main.addView(ui.label(site.name, 21, true, ui.text), Ui.margins(ui.size(WRAP, WRAP), ui.dp(16), 0, 0, 0));
+        row.addView(Ui.tap(main, "Open " + site.name, () -> open(site, null)), ui.share(WRAP));
         int count = store.count(site);
-        text.addView(ui.label(count == 0 ? "Nothing filtered" : count + (count == 1 ? " filter on" : " filters on"), 14, false, ui.quiet), gap(4));
-        card.addView(text);
-        ImageView tune = ui.icon(R.drawable.tune, ui.quiet, 13);
-        card.addView(Ui.tap(tune, site.name + " filters", () -> controls(site, false)),
-            new FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.END | Gravity.TOP));
-        return Ui.tap(card, "Open " + site.name, () -> open(site, null));
+        TextView filters = ui.link(count == 1 ? "1 filter" : count + " filters");
+        filters.setTextSize(16);
+        filters.setTextColor(ui.quiet);
+        filters.setPadding(ui.dp(16), 0, 0, 0);
+        row.addView(Ui.tap(filters, site.name + ", " + count + " filters on. Change filters", () -> controls(site, false)), ui.size(WRAP, 68));
+        return row;
     }
 
     // Reader
 
     private void buildReader() {
         reader = new FrameLayout(this);
-        reader.setBackgroundColor(ui.backdrop);
         reader.setVisibility(View.GONE);
         LinearLayout column = ui.box(true);
         address = ui.label("", 13, false, ui.text);
@@ -273,6 +271,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         address.setVisibility(View.GONE);
         pane.onResume();
         pane.configure();
+        pane.sample();
         if (fresh || path != null) pane.loadUrl(site.url(path));
         if (panes.size() > 3) {
             String oldest = panes.keySet().iterator().next();
@@ -292,6 +291,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         if (pane != null) { pane.onPause(); page.removeView(pane); pane = null; }
         clearFailure();
         drawHome();
+        edges(ui.backdrop, ui.backdrop);
         home.setVisibility(View.VISIBLE);
         reader.setVisibility(View.GONE);
     }
@@ -306,6 +306,27 @@ public final class MainActivity extends Activity implements Pane.Host {
         address.setVisibility(host == null ? View.GONE : View.VISIBLE);
     }
     @Override public void loaded(Pane from) { if (from == pane) pulling(0); }
+    @Override public void sampled(Pane from, int top, int bottom) { if (from == pane) edges(top, bottom); }
+
+    /** Colours the strips behind the status and navigation bars like the page beside them. */
+    private void edges(int top, int bottom) {
+        root.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new ColorDrawable(bottom), new ColorDrawable(top)}) {
+            @Override protected void onBoundsChange(Rect bounds) {
+                setLayerInset(1, 0, 0, 0, bounds.height() / 2);
+                super.onBoundsChange(bounds);
+            }
+        });
+        Window window = getWindow();
+        window.setStatusBarColor(top);
+        window.setNavigationBarColor(bottom);
+        boolean lightTop = android.graphics.Color.luminance(top) > .4, lightBottom = android.graphics.Color.luminance(bottom) > .4;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = window.getInsetsController();
+            int a = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS, b = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (bars != null) bars.setSystemBarsAppearance((lightTop ? a : 0) | (lightBottom ? b : 0), a | b);
+        } else if (movie == null) window.getDecorView().setSystemUiVisibility(
+            (lightTop ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0) | (lightBottom ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
+    }
     @Override public void gone(Pane from) {
         panes.remove(from.site.id);
         if (from == pane) goHome();
@@ -325,20 +346,18 @@ public final class MainActivity extends Activity implements Pane.Host {
         pulling(0);
         clearFailure();
         LinearLayout box = ui.box(true);
-        box.setGravity(Gravity.CENTER);
+        box.setGravity(Gravity.CENTER_VERTICAL);
         box.setBackgroundColor(ui.backdrop);
         box.setClickable(true);
-        box.setPadding(ui.dp(32), 0, ui.dp(32), 0);
-        box.addView(new Mascot(this), ui.size(110, 110));
-        box.addView(ui.label("Couldn’t open this page", 24, true, ui.text), Ui.margins(ui.size(WRAP, WRAP), 0, ui.dp(12), 0, ui.dp(8)));
-        TextView why = ui.label(reason, 15, false, ui.quiet);
-        why.setGravity(Gravity.CENTER);
-        box.addView(why);
-        TextView again = ui.label("Try again", 17, true, Ui.INK);
-        again.setGravity(Gravity.CENTER);
-        again.setPadding(ui.dp(26), 0, ui.dp(26), 0);
-        again.setBackground(ui.shape(26, Ui.SUN));
-        box.addView(Ui.tap(again, null, () -> { clearFailure(); from.reload(); }), Ui.margins(ui.size(WRAP, 52), 0, ui.dp(20), 0, 0));
+        box.setPadding(ui.dp(20), 0, ui.dp(20), 0);
+        TextView title = ui.loud("This page didn’t open.", 34);
+        title.setMaxLines(3);
+        box.addView(title);
+        box.addView(ui.label(reason, 17, false, ui.quiet), gap(12));
+        LinearLayout choices = ui.box(false);
+        choices.addView(Ui.tap(ui.button("Try again", true), null, () -> { clearFailure(); from.reload(); }), ui.size(WRAP, 52));
+        choices.addView(Ui.tap(ui.link("Go home"), null, this::goHome), Ui.margins(ui.size(WRAP, 52), ui.dp(22), 0, 0, 0));
+        box.addView(choices, gap(22));
         failure = box;
         page.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
     }
@@ -358,7 +377,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         Dialog next = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
         sheet = next;
         LinearLayout body = ui.box(true);
-        body.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(22));
+        body.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(24));
         View grip = new View(this);
         grip.setBackground(ui.shape(3, ui.quiet));
         grip.setAlpha(.5f);
@@ -367,7 +386,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         body.addView(grip, middle);
         ScrollView scroll = new ScrollView(this);
         android.graphics.drawable.GradientDrawable back = ui.shape(0, ui.backdrop);
-        float r = ui.dp(30);
+        float r = ui.dp(16);
         back.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         scroll.setBackground(back);
         scroll.addView(body);
@@ -396,25 +415,20 @@ public final class MainActivity extends Activity implements Pane.Host {
         Dialog mine = sheet;
         if (inside) {
             LinearLayout apps = ui.box(false);
-            ImageView house = ui.icon(R.drawable.home, Ui.INK, 10);
-            house.setBackground(ui.shape(15, Ui.SUN));
+            ImageView house = ui.icon(R.drawable.home, ui.text, 4);
             apps.addView(spot(house, "Home", false, () -> { mine.dismiss(); goHome(); }), ui.share(WRAP));
             for (Site other : sites) {
-                ImageView icon = ui.icon(other.icon, 0xFFFFFFFF, 10);
-                icon.setBackground(ui.shape(15, other.colors));
-                apps.addView(spot(icon, other.name, other == site, () -> {
+                apps.addView(spot(logo(other, 36, 8), other.name, other == site, () -> {
                     mine.dismiss();
                     open(other, other == site ? "/" : null);
                 }), ui.share(WRAP));
             }
-            body.addView(apps, Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(18)));
+            body.addView(apps, Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(22)));
         }
         LinearLayout head = ui.box(false);
-        head.addView(ui.label(site.name + " filters", 24, true, ui.text), ui.share(WRAP));
+        head.addView(ui.loud(site.name, 34), ui.share(WRAP));
         LinearLayout tiles = ui.box(true);
-        TextView reset = ui.label("Reset", 16, false, ui.quiet);
-        reset.setGravity(Gravity.CENTER);
-        reset.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+        TextView reset = ui.link("Reset");
         head.addView(Ui.tap(reset, "Reset " + site.name + " filters", () -> {
             store.reset(site);
             drawTiles(tiles, site);
@@ -432,53 +446,57 @@ public final class MainActivity extends Activity implements Pane.Host {
 
     private View spot(ImageView icon, String name, boolean selected, Runnable action) {
         FrameLayout spot = new FrameLayout(this);
+        spot.addView(icon, new FrameLayout.LayoutParams(ui.dp(36), ui.dp(36), Gravity.CENTER_HORIZONTAL | Gravity.TOP));
         if (selected) {
-            android.graphics.drawable.GradientDrawable ring = ui.shape(18, 0);
-            ring.setStroke(ui.dp(3), Ui.CORAL);
-            View outline = new View(this);
-            outline.setBackground(ring);
-            spot.addView(outline, new FrameLayout.LayoutParams(ui.dp(50), ui.dp(50), Gravity.CENTER));
+            View bar = new View(this);
+            bar.setBackgroundColor(ui.text);
+            spot.addView(bar, new FrameLayout.LayoutParams(ui.dp(36), ui.dp(3), Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
             spot.setSelected(true);
         }
-        spot.addView(icon, new FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.CENTER));
-        spot.setMinimumHeight(ui.dp(52));
+        spot.setMinimumHeight(ui.dp(48));
         return Ui.tap(spot, name, action);
     }
 
     private void drawTiles(LinearLayout list, Site site) {
         list.removeAllViews();
-        LinearLayout row = null;
-        for (int i = 0; i < site.rules.size(); i++) {
-            if (i % 2 == 0) { row = ui.box(false); list.addView(row, gap(i == 0 ? 8 : 10)); }
-            Site.Rule rule = site.rules.get(i);
-            TextView tile = ui.label(rule.label(), 15, false, ui.text);
-            tile.setGravity(Gravity.CENTER_VERTICAL);
-            tile.setMinHeight(ui.dp(58));
-            tile.setPadding(ui.dp(15), ui.dp(8), ui.dp(12), ui.dp(8));
-            paint(tile, site, rule);
-            row.addView(Ui.tap(tile, null, () -> {
-                store.toggle(site, rule);
-                tile.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                paint(tile, site, rule);
+        for (Site.Rule rule : site.rules) {
+            list.addView(ui.line());
+            android.widget.Switch row = new android.widget.Switch(this);
+            row.setText(rule.label());
+            row.setTextSize(18);
+            row.setTextColor(ui.text);
+            row.setTypeface(getResources().getFont(R.font.archivo_regular));
+            row.setMinHeight(ui.dp(56));
+            row.setChecked(store.on(site, rule));
+            android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
+            track.addState(new int[]{android.R.attr.state_checked}, ui.shape(14, 0xFF2F7D4F));
+            track.addState(new int[0], ui.shape(14, ui.dark ? 0xFF5A5664 : 0xFFBDBAC4));
+            android.graphics.drawable.StateListDrawable knob = new android.graphics.drawable.StateListDrawable();
+            for (boolean on : new boolean[]{true, false}) {
+                android.graphics.drawable.GradientDrawable face = ui.shape(14, 0xFFFFFFFF);
+                face.setSize(ui.dp(28), ui.dp(28));
+                face.setStroke(ui.dp(3), on ? 0xFF2F7D4F : ui.dark ? 0xFF5A5664 : 0xFFBDBAC4);
+                knob.addState(on ? new int[]{android.R.attr.state_checked} : new int[0], face);
+            }
+            row.setTrackDrawable(track);
+            row.setThumbDrawable(knob);
+            row.setSwitchMinWidth(ui.dp(48));
+            row.setShowText(false);
+            row.setOnCheckedChangeListener((view, on) -> {
+                if (on != store.on(site, rule)) store.toggle(site, rule);
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 if (pane != null) pane.configure();
-            }), Ui.margins(ui.share(MATCH), i % 2 == 0 ? 0 : ui.dp(10), 0, 0, 0));
+            });
+            if (!rule.note().isEmpty()) row.setTooltipText(rule.note());
+            list.addView(row, ui.size(MATCH, WRAP));
         }
-        if (site.rules.size() % 2 == 1) row.addView(new View(this), Ui.margins(ui.share(1), ui.dp(10), 0, 0, 0));
-    }
-
-    private void paint(TextView tile, Site site, Site.Rule rule) {
-        boolean on = store.on(site, rule);
-        tile.setBackground(ui.shape(19, on ? Ui.SUN : ui.card));
-        tile.setTextColor(on ? Ui.INK : ui.text);
-        tile.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.on : R.drawable.off, 0);
-        tile.setCompoundDrawablePadding(ui.dp(6));
-        tile.setContentDescription(rule.label() + (on ? ", on" : ", off") + (rule.note().isEmpty() ? "" : ". " + rule.note()));
+        list.addView(ui.line());
     }
 
     private void settings() {
         LinearLayout body = sheet();
         Dialog mine = sheet;
-        body.addView(ui.label("Settings", 24, true, ui.text), Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(6)));
+        body.addView(ui.loud("Settings", 34), Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(16)));
         TextView update = line(body, "", null);
         Runnable label = () -> update.setText(updater.progress != null ? "Updating, " + updater.progress
             : updater.message != null ? updater.message
@@ -491,7 +509,8 @@ public final class MainActivity extends Activity implements Pane.Host {
             .setMessage("This signs you out of every app in Quiet Feed. Your filters stay as they are.")
             .setPositiveButton("Clear and sign out", (d, w) -> { clearData(); mine.dismiss(); })
             .setNegativeButton("Cancel", null).show()).setTextColor(ui.dark ? 0xFFFF8F78 : 0xFFC22A0C);
-        TextView note = ui.label("Version " + BuildConfig.VERSION_NAME + "\nIn an app, tap or pull the sleepy face at the edge for filters and your other apps. Drag it up or down to move it. Pull the page down to refresh.", 14, false, ui.quiet);
+        body.addView(ui.line());
+        TextView note = ui.label("In an app, tap or pull the sleepy face at the edge for filters and your other apps. Drag it up or down to move it. Pull the page down to refresh.\n\nVersion " + BuildConfig.VERSION_NAME + ". Quiet Feed checks GitHub for updates once a day. The daily total shows how many people use it, with nothing about you.", 15, false, ui.quiet);
         note.setLineSpacing(0, 1.25f);
         body.addView(note, gap(16));
         mine.setOnDismissListener(d -> settingsLabel = null);
@@ -499,13 +518,12 @@ public final class MainActivity extends Activity implements Pane.Host {
     private Runnable settingsLabel;
 
     private TextView line(LinearLayout body, String text, Runnable action) {
-        TextView view = ui.label(text, 17, false, ui.text);
+        TextView view = ui.label(text, 18, false, ui.text);
         view.setGravity(Gravity.CENTER_VERTICAL);
-        view.setMinHeight(ui.dp(56));
-        view.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(8));
-        view.setBackground(ui.shape(19, ui.card));
+        view.setMinHeight(ui.dp(58));
         if (action != null) Ui.tap(view, null, action);
-        body.addView(view, gap(10));
+        body.addView(ui.line());
+        body.addView(view, ui.size(MATCH, WRAP));
         return view;
     }
 
@@ -587,9 +605,8 @@ public final class MainActivity extends Activity implements Pane.Host {
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         ui = new Ui(this);
-        root.setBackgroundColor(ui.backdrop);
-        reader.setBackgroundColor(ui.backdrop);
         address.setTextColor(ui.text);
         drawHome();
+        if (pane == null) edges(ui.backdrop, ui.backdrop); else pane.sample();
     }
 }

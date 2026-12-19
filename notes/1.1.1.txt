@@ -1,0 +1,1 @@
+A new look to match the website, with each site’s own logo. On YouTube, hiding Shorts no longer empties the home page, more ads are blocked, and the gap under the bottom row is gone. The app now checks for updates once a day. GitHub’s count of those checks shows how many people use it, with nothing about who they are.
