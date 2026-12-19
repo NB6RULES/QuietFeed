@@ -1,17 +1,22 @@
-name: Build and publish iPhone app
+# The file keeps its first name because iPhone build numbers follow its run count.
+name: Build and publish apps
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', 'README.md']
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: quietfeed-ios-release
-  cancel-in-progress: false
+  group: quietfeed-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    outputs:
+      version: ${{ steps.next.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -21,41 +26,140 @@ jobs:
           node-version: '22'
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          npx playwright install --with-deps webkit
+          npx playwright install --with-deps webkit chromium
           node tests/filters.cjs
+          node tests/filters.cjs chromium
           python3 tests/release.py
-  release:
-    if: github.ref == 'refs/heads/main'
+      - name: Select the next release version
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern source.json --output previous.json
+          echo "version=$(python3 scripts/release.py next)" >> "$GITHUB_OUTPUT"
+
+  iphone:
     needs: test
     runs-on: macos-15
-    timeout-minutes: 20
-    permissions:
-      contents: write
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check edge gestures and version comparisons
+      - name: Check edge gestures, the most used app and version comparisons
         run: |
           xcrun swiftc -parse-as-library App/Model.swift tests/Versions.swift -o "$RUNNER_TEMP/version-tests"
           "$RUNNER_TEMP/version-tests"
-      - name: Select the next release version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          current=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
-          if [ -n "$current" ]; then
-            gh release download "$current" --pattern source.json --output previous.json
-          fi
-          echo "VERSION=$(python3 scripts/release.py next)" >> "$GITHUB_ENV"
       - name: Build and verify IPA and source.json
-        run: scripts/build.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+        run: |
+          gh release download --pattern source.json --output previous.json
+          scripts/build.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: iphone
+          path: |
+            QuietFeed.ipa
+            source.json
+      - name: Photograph the app
+        if: github.event_name == 'pull_request'
+        run: scripts/shots-ios.sh
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'pull_request'
+        with:
+          name: shots-iphone
+          path: shots
+
+  android:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+      - name: Build for checking
+        if: github.ref != 'refs/heads/main'
+        run: gradle -p android assembleDebug assembleRelease -PappVersion="$VERSION"
+      - name: Build and sign
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No signing key, so this release has no Android app. See README, Android signing."
+            exit 0
+          fi
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+          gradle -p android assembleRelease -PappVersion="$VERSION"
+          rm "$ANDROID_KEYSTORE"
+          mv android/app/build/outputs/apk/release/app-release.apk QuietFeed.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify QuietFeed.apk
+          python3 scripts/release.py android "$VERSION"
+      - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: android
+          if-no-files-found: ignore
+          path: |
+            QuietFeed.apk
+            android.json
+      - name: Allow the emulator to use KVM
+        if: github.event_name == 'pull_request'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Photograph the app
+        if: github.event_name == 'pull_request'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: false
+          script: scripts/shots-android.sh
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'pull_request'
+        with:
+          name: shots-android
+          path: shots
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [test, iphone, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: files
+          pattern: '{iphone,android}'
+          merge-multiple: true
       - name: Publish direct downloads
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.test.outputs.version }}
         run: |
-          description=$(jq -r '.apps[0].versions[0].localizedDescription' source.json)
-          gh release create "v$VERSION" QuietFeed.ipa source.json \
+          description=$(jq -r '.apps[0].versions[0].localizedDescription' files/source.json)
+          gh release create "v$VERSION" files/* \
             --target "$GITHUB_SHA" --title "Quiet Feed $VERSION" --latest \
-            --notes "$description Build $GITHUB_RUN_NUMBER for iOS 16+. Sign the IPA with AltStore Classic or SideStore. Source URL https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json" \
+            --notes "$description
+
+          Android 8 or newer: open QuietFeed.apk. iPhone, iOS 16 or newer: install QuietFeed.ipa with AltStore or SideStore. Source URL https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json" \
             --generate-notes

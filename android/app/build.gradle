@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// The release workflow passes -PappVersion. Local builds use App.xcconfig.
+def appVersion = findProperty('appVersion') ?:
+    (file('../../App.xcconfig').text =~ /(?m)^MARKETING_VERSION = (\S+)$/)[0][1]
+def parts = appVersion.tokenize('.')*.toInteger()
+def keystore = System.getenv('ANDROID_KEYSTORE')
+
+android {
+    namespace 'com.nb6rules.quietfeed'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.nb6rules.quietfeed'
+        minSdk 26
+        targetSdk 35
+        versionName appVersion
+        versionCode parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+    }
+    signingConfigs {
+        if (keystore) release {
+            storeFile file(keystore)
+            storePassword System.getenv('ANDROID_KEY_PASSWORD')
+            keyAlias 'quietfeed'
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+        }
+    }
+    buildTypes { release { if (keystore) signingConfig signingConfigs.release } }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('shared').get().asFile]
+}
+
+// Both apps read the same site list, filters and ad rules.
+def shared = tasks.register('shared', Copy) {
+    from('../../App') { include 'Filters.js', 'Sites.json', 'AdRules.json' }
+    into layout.buildDirectory.dir('shared')
+}
+tasks.named('preBuild') { dependsOn shared }
+
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
