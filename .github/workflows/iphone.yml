@@ -66,9 +66,6 @@ jobs:
       - name: Photograph the app
         if: github.event_name == 'pull_request'
         run: scripts/shots-ios.sh
-      - name: TEMP log shots
-        if: always() && github.event_name == 'pull_request'
-        run: for f in shots/*.png; do sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out t.jpg >/dev/null; echo "SHOT $(basename $f) $(base64 -i t.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@v6
         if: github.event_name == 'pull_request'
         with:
@@ -135,13 +132,6 @@ jobs:
           profile: pixel_7
           disable-animations: false
           script: scripts/shots-android.sh
-      - name: TEMP log shots
-        if: always() && github.event_name == 'pull_request'
-        run: |
-          pip install -q --break-system-packages pillow
-          python3 -c "import glob,io,base64;from PIL import Image
-          for f in sorted(glob.glob('shots/*.png')):
-              i=Image.open(f).convert('RGB');i.thumbnail((900,900));o=io.BytesIO();i.save(o,'JPEG',quality=55);print('SHOT',f.split('/')[1],base64.b64encode(o.getvalue()).decode())"
       - uses: actions/upload-artifact@v6
         if: github.event_name == 'pull_request'
         with:
