@@ -223,6 +223,7 @@
       message.textContent = 'You turned this off. Open the Quiet Feed menu if you want it back.';
       css.push('html,body{overflow:hidden!important}body{visibility:hidden!important}');
     }
+    if (mini) css.push('ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer{display:none!important}html,body{overflow:hidden!important}ytm-app,#app{padding-top:0!important}#player-container-id,.player-container{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:56.25vw!important;z-index:2147483000!important;transform:none!important}');
     if (sheet) sheet.replaceSync(css.join('\n'));
     else style.textContent = css.join('\n');
     for (const el of marked) el.removeAttribute(marker);
@@ -269,6 +270,35 @@
     }
     schedule();
   });
+  // YouTube runs in two views, so a video can keep playing in a corner while
+  // you browse. The app opens these addresses itself. They never load.
+  if (current === 'youtube' && site.role) window.addEventListener('click',e => {
+    const a = e.composedPath().find(n => n.tagName === 'A' && n.href);
+    if (!a || e.defaultPrevented) return;
+    const to = new URL(a.href);
+    if (to.protocol !== 'https:' || !(to.hostname === domain || to.hostname.endsWith('.'+domain))) return;
+    const watch = to.pathname === '/watch';
+    if (watch === (site.role === 'player')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    location.href = 'quietfeed://' + (watch ? 'watch' : 'browse') + to.pathname + to.search;
+  },true);
+  let mini = false;
+  /** Leaves only the video showing, and says where it is. */
+  globalThis.quietFeedMini = on => {
+    mini = on;
+    apply();
+    if (on) scrollTo(0,0);
+    const box = [...document.querySelectorAll('#player-container-id,.player-container,#movie_player,video')].map(e => e.getBoundingClientRect()).find(r => r.width > innerWidth * .9 && r.height > 80);
+    return box ? box.top + ',' + Math.min(box.height,box.width * 9 / 16) : '0,' + innerWidth * 9 / 16;
+  };
+  globalThis.quietFeedToggle = () => {
+    const v = document.querySelector('#movie_player video,video');
+    if (!v) return 'paused';
+    const play = v.paused;
+    if (play) v.play(); else v.pause();
+    return play ? 'playing' : 'paused';
+  };
   globalThis.quietFeedApply = next => {
     prefs[current] = next;
     apply();

@@ -28,6 +28,8 @@ import org.json.JSONArray;
 @SuppressLint({"SetJavaScriptEnabled", "ViewConstructor"})
 final class Pane extends WebView {
     interface Host {
+        /** "watch", "browse" and "leave" requests from a YouTube view. */
+        void command(Pane pane, String kind, String path);
         void external(Uri link);
         void address(Pane pane, String host);
         void failed(Pane pane, String reason);
@@ -45,7 +47,9 @@ final class Pane extends WebView {
     final Site site;
     private final Store store;
     private final Host host;
-    private final String filters;
+    private final String filters, model;
+    /** The YouTube view that keeps playing while you browse in the other one. */
+    final boolean player;
     private ScriptHandler handler;
     private String applied = "";
     private volatile boolean blockAds, blockApps;
@@ -53,11 +57,14 @@ final class Pane extends WebView {
     private float startY, pull;
     private boolean atTop;
 
-    Pane(Context context, Site site, Store store, Host host) {
+    Pane(Context context, Site site, Store store, Host host, boolean player) {
         super(context);
         this.site = site;
         this.store = store;
         this.host = host;
+        this.player = player;
+        String role = !site.id.equals("youtube") ? "" : player ? "\"role\":\"player\"," : "\"role\":\"browse\",";
+        model = "{" + role + site.json.substring(1);
         filters = Site.asset(context, "Filters.js");
         if (ads == null) {
             ads = adPattern(context);
@@ -71,6 +78,8 @@ final class Pane extends WebView {
         WebSettings settings = getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        // The tap that opened the video happened in the other view.
+        if (player) settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -89,7 +98,7 @@ final class Pane extends WebView {
         } catch (Exception error) { throw new IllegalStateException("AdRules.json", error); }
     }
 
-    private String script() { return "void " + filters + "(" + site.json + "," + applied + ");"; }
+    private String script() { return "void " + filters + "(" + model + "," + applied + ");"; }
 
     /** Applies the saved filters to this page and every page after it. */
     void configure() {
@@ -143,6 +152,7 @@ final class Pane extends WebView {
     @SuppressLint("ClickableViewAccessibility")
     @Override public boolean onTouchEvent(MotionEvent event) {
         boolean handled = super.onTouchEvent(event);
+        if (player) return handled;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> { atTop = false; pull = 0; startY = event.getY(); }
             case MotionEvent.ACTION_POINTER_DOWN -> { atTop = false; pull = 0; host.pulling(0); }
@@ -157,6 +167,10 @@ final class Pane extends WebView {
         return handled;
     }
 
+    private static String path(Uri url) {
+        return url.getEncodedPath() + (url.getEncodedQuery() == null ? "" : "?" + url.getEncodedQuery());
+    }
+
     private static boolean pushesApp(String host) {
         return Set.of("apps.apple.com", "itunes.apple.com", "play.google.com", "app.adjust.com").contains(host)
             || host.endsWith(".app.link") || host.endsWith(".onelink.me") || host.endsWith(".app.goo.gl") || host.endsWith(".page.link");
@@ -168,6 +182,10 @@ final class Pane extends WebView {
             Uri url = request.getUrl();
             String name = url.getHost() == null ? "" : url.getHost().toLowerCase(java.util.Locale.ROOT);
             // intent: and vnd.youtube: links would leave for the installed app.
+            if ("quietfeed".equals(url.getScheme())) {
+                if (url.getHost() != null && url.getEncodedPath() != null) host.command(Pane.this, url.getHost(), path(url));
+                return true;
+            }
             if (!"https".equals(url.getScheme())) {
                 // Films that only play in the YouTube app link to it in the player.
                 boolean youtube = "vnd.youtube".equals(url.getScheme()) || "intent".equals(url.getScheme()) && url.toString().contains("package=com.google.android.youtube");
@@ -188,7 +206,12 @@ final class Pane extends WebView {
             if (handler == null && name != null && site.owns(name)) evaluateJavascript(script(), null);
         }
         @Override public void onPageFinished(WebView view, String url) { host.loaded(Pane.this); sampleSoon(); }
-        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { sampleSoon(); }
+        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+            sampleSoon();
+            // Search, for example, belongs in the feed view.
+            Uri to = Uri.parse(url);
+            if (player && to.getHost() != null && site.owns(to.getHost()) && !"/watch".equals(to.getPath())) post(() -> host.command(Pane.this, "leave", path(to)));
+        }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) host.failed(Pane.this, error.getDescription().toString());
         }
