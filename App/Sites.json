@@ -65,7 +65,7 @@
           },
           {
             "id": "related",
-            "label": "Hide recommendations",
+            "label": "Hide suggested videos",
             "on": false,
             "css": "#related,ytd-watch-next-secondary-results-renderer,ytm-watch-next-secondary-results-renderer,ytm-item-section-renderer[section-identifier=\"related-items\"],ytm-watch :is(ytm-compact-video-renderer,ytm-video-with-context-renderer,ytm-rich-grid-renderer,yt-lockup-view-model),ytm-single-column-watch-next-results-renderer :is(ytm-compact-video-renderer,ytm-video-with-context-renderer,yt-lockup-view-model)",
             "note": "Below or beside the video you’re watching"
