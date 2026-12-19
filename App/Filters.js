@@ -1,4 +1,5 @@
-// This function runs only in WKContentWorld.defaultClient, in the main frame.
+// Shared by the iPhone and Android apps. Runs in the main frame only. On iPhone
+// it has its own content world. Android runs it alongside the page's scripts.
 // Configuration is supplied by the native app, never read from the website.
 (async function start(site, prefsForSite) {
   'use strict';
@@ -26,16 +27,16 @@
   const skin = document.createElement('style');
   skin.textContent = `
     :host{all:initial}
-    div{position:fixed;inset:0;z-index:2147483647;background:#eef6f1;color:#143b33;
+    div{position:fixed;inset:0;z-index:2147483647;background:#f5f3fb;color:#1d1638;
       padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;
       text-align:center;font:16px/1.4 -apple-system,system-ui,sans-serif}
     div[hidden]{display:none!important}
     h1{font-size:26px;letter-spacing:-.8px;margin:0}
     p{max-width:300px;margin:10px 0 24px}
-    a{display:block;text-decoration:none;background:white;color:#123b35;
+    a{display:block;text-decoration:none;background:white;color:#1d1638;
       width:min(100%,320px);border-radius:16px;padding:14px 0;font-weight:600;margin-top:8px}
-    a:first-of-type{background:#12483e;color:white}
-    @media(prefers-color-scheme:dark){div{background:#102822;color:#eef6f1}}
+    a:first-of-type{background:#ff5633;color:#1d1638}
+    @media(prefers-color-scheme:dark){div{background:#151025;color:#f5f3fb}}
   `;
   guard.hidden = true;
   guard.append(title,message);
@@ -54,6 +55,7 @@
   document.documentElement.append(style,host);
   host.id = 'quiet-feed-guard';
   const marker = 'data-quietfeed-hide';
+  const nagMarker = 'data-quietfeed-app';
   const marked = new Set();
   const feedScopes = {
     instagram: 'article,[role="article"]',
@@ -86,6 +88,58 @@
       if (!post.hasAttribute(marker)) post.setAttribute(marker,'');
       marked.add(post);
     } else if (marked.delete(post)) post.removeAttribute(marker);
+  }
+  // Sites push their own apps with buttons and pop-ups whose class names change
+  // often, so match the visible label. Every word must come from this list: a
+  // post or video title that merely mentions an app does not match.
+  const appLabel = /^(?:open|use|get|try|install|download|view|watch|see|continue|switch|go)(?: (?:in|on|to|with|the|our|this|youtube|instagram|facebook|messenger|tiktok|x|twitter|reddit|mobile|free))* app$|^open (?:youtube|instagram|facebook|tiktok|twitter|reddit)$/i;
+  const declineLabel = /^(?:not now|no,? thanks|maybe later|stay (?:in|on) (?:the )?(?:browser|web)|(?:continue|keep|stay|view)(?: \w+)? (?:in|on|with|to) (?:the |your )?(?:\w+ )?(?:browser|web|website|safari|chrome))$/i;
+  // These also appear in ordinary menus and posts, so they only count in a dialog.
+  const closeLabel = /^(?:close|dismiss|cancel|continue)$/i;
+  const controls = 'a,button,[role="button"],[role="link"],ytm-button-renderer,yt-button-shape,faceplate-tracker';
+  const nags = new Set();
+  const declined = new WeakSet();
+  const label = el => {
+    const text = (el.textContent || '').trim().replace(/\s+/g,' ');
+    return text.length > 48 ? '' : text || (el.getAttribute('aria-label') || '').trim();
+  };
+  function setHidden(el, hide) {
+    if (hide) { el.setAttribute(nagMarker,''); nags.add(el); }
+    else { el.removeAttribute(nagMarker); nags.delete(el); }
+  }
+  // Menus often carry no link to match, so find the Shorts or Reels tab by name.
+  const feedTab = {youtube:['shorts',/^shorts$/i],instagram:['reels',/^reels$/i],facebook:['reels',/^reels$/i]}[current];
+  function inspectTabs() {
+    if (!feedTab || !prefs[current][feedTab[0]] || parked) return;
+    for (const el of document.querySelectorAll('ytm-pivot-bar-item-renderer,[role="tab"],nav a,nav button,[role="navigation"] a,[class*="pivot-bar-item"]')) {
+      if (!el.hasAttribute(nagMarker) && feedTab[1].test(label(el))) setHidden(el,true);
+    }
+  }
+  function inspectAppNags() {
+    for (const el of nags) if (!el.isConnected) nags.delete(el);
+    inspectTabs();
+    if (!prefs[current].app || parked) return;
+    for (const el of document.querySelectorAll(controls)) {
+      if (el.hasAttribute(nagMarker) || !appLabel.test(label(el))) continue;
+      // Leave post text, captions and comments alone.
+      if (el.closest('[data-testid="tweetText"],[data-ad-preview="message"],[data-e2e="video-desc"],shreddit-post [slot="text-body"],shreddit-comment,ytm-comment-renderer')) continue;
+      // A pop-up can lock scrolling. Use its own decline button where there is one.
+      let box = el.parentElement;
+      for (let depth = 0; box && box !== document.body && depth < 8; depth++, box = box.parentElement) {
+        if (box.textContent.length > 500) break;
+        const no = [...box.querySelectorAll(controls)].find(b => b !== el && !b.contains(el) && !el.contains(b) &&
+          (declineLabel.test(label(b)) || box.matches('[role="dialog"],[aria-modal="true"]') && !box.querySelector('article,video') && closeLabel.test(label(b))));
+        if (!no) continue;
+        if (!declined.has(no)) { declined.add(no); no.click(); }
+        break;
+      }
+      // Include wrappers that hold nothing else, so no empty outline is left behind.
+      let outer = el;
+      const text = el.textContent.trim();
+      while (text && outer.parentElement && outer.parentElement !== document.body &&
+             outer.parentElement.textContent.trim() === text && outer.parentElement.querySelectorAll('a,button,input,img,video').length <= 1) outer = outer.parentElement;
+      setHidden(outer,true);
+    }
   }
   const pending = new Set();
   let lastRoute = '';
@@ -129,7 +183,7 @@
     const path = location.pathname;
     const p = prefs[current];
     const active = allRules.filter(r => p[r.id]);
-    const css = ['['+marker+']{display:none!important}'];
+    const css = ['['+marker+'],['+nagMarker+']{display:none!important}'];
     if (p.ads) css.push(commonAds+'{display:none!important}');
     const homePage = current === 'youtube' ? path === '/' && !location.search.includes('search_query=') : true;
     const messaging = /^\/(?:direct|messag(?:es|ing)|inbox|chat)(?:\/|$)/.test(path);
@@ -160,17 +214,19 @@
 
     if (parked) {
       title.textContent = blocked.label.replace(/^Hide /,'') + ' paused';
-      message.textContent = 'Swipe in from the right edge and tap Filters to change what you see on '+site.name+'.';
+      message.textContent = 'You turned this off. Open the Quiet Feed menu if you want it back.';
       css.push('html,body{overflow:hidden!important}body{visibility:hidden!important}');
     }
     if (sheet) sheet.replaceSync(css.join('\n'));
     else style.textContent = css.join('\n');
     for (const el of marked) el.removeAttribute(marker);
     marked.clear();
+    for (const el of [...nags]) setHidden(el,false);
     pending.clear();
     if (feedScopes[current] && !messaging && !parked && (p.ads || p.reels)) {
       document.querySelectorAll(feedScopes[current]).forEach(inspectPost);
     }
+    inspectAppNags();
     inspectPlayback();
   }
 
@@ -184,6 +240,7 @@
     for (const post of marked) if (!post.isConnected) marked.delete(post);
     for (const post of pending) if (post.isConnected) inspectPost(post);
     pending.clear();
+    inspectAppNags();
     inspectPlayback();
   }
   function schedule() {

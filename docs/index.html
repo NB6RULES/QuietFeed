@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiet Feed: YouTube without the Shorts</title>
+<meta name="description" content="A free app for Android and iPhone that opens YouTube, Instagram, Facebook, TikTok, X and Reddit with the parts you don't want switched off.">
+<meta property="og:title" content="Quiet Feed">
+<meta property="og:description" content="YouTube without the Shorts. Instagram without the Reels. Free for Android and iPhone.">
+<meta property="og:image" content="https://nb6rules.github.io/QuietFeed/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+/* Colour belongs to the junk. With the junk gone, the page is black on white. */
+:root{--bg:#fff;--fg:#17151c;--soft:#66626f;--rule:#d9d7de;--red:#f5243b;--blue:#1f4fff;--yellow:#ffd400;--pink:#ff7cc8;--green:#00b36b;--on-junk:#17151c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#17151c;--fg:#f4f3f6;--soft:#aaa6b4;--rule:#3b3843}}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:24px}
+body{font:400 1.0625rem/1.55 Archivo,system-ui,sans-serif;background:var(--bg);color:var(--fg);overflow-x:hidden;padding-bottom:84px}
+.w{width:min(1080px,100% - 40px);margin-inline:auto}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+h2{font-size:clamp(1.7rem,3.4vw,2.4rem);font-weight:600;line-height:1.12;letter-spacing:-.015em;text-wrap:balance}
+h3{font-size:1.25rem;font-weight:600;line-height:1.3}
+
+.top{display:flex;align-items:center;gap:22px;padding:18px 0}
+.top img{width:34px;height:34px;display:block}
+.top strong{font-weight:600;margin:0 auto 0 -12px}
+.top a,.top button{padding:10px 0;text-decoration:underline;text-decoration-color:var(--rule)}
+
+/* The headline gets quieter with every switch: --loud runs from 4 to 0. */
+.hero{display:grid;grid-template-columns:1fr 330px;column-gap:64px;padding:22px 0 48px}
+h1{font-size:clamp(2.6rem,7.5vw,6rem);line-height:.95;letter-spacing:-.03em;margin-bottom:32px;
+ font-weight:calc(400 + var(--loud)*125);font-stretch:calc(100% + var(--loud)*6.25%);transition:font-weight .5s,font-stretch .5s}
+h1 span{display:block;white-space:nowrap}
+.intro p{font-size:1.25rem;line-height:1.45;max-width:30em}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border-radius:8px;background:var(--fg);color:var(--bg);font-weight:600;text-decoration:none;border:1.5px solid var(--fg)}
+.b:hover{text-decoration:underline}
+.b.o{background:none;color:var(--fg)}
+.b[aria-disabled]{background:none;color:var(--soft);border:1.5px dashed var(--soft);font-weight:400}
+
+.set{grid-column:2;grid-row:1/3;padding-top:8px}
+.set p{color:var(--soft);font-size:1rem;margin-bottom:8px}
+.sw{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;min-height:50px;padding:0;text-align:left;border-top:1px solid var(--rule);font-weight:500}
+.sw i{flex:none;width:46px;height:28px;border-radius:14px;background:var(--rule);padding:3px;transition:background .2s}
+.sw i::after{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw[aria-checked=true] i{background:#2f7d4f}.sw[aria-checked=true] i::after{transform:translateX(18px)}
+.sum{border-top:1px solid var(--rule);padding-top:12px;display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-variant-numeric:tabular-nums}
+.sum button{padding:8px 0;text-decoration:underline;text-decoration-color:var(--soft)}
+
+/* Junk */
+.junk{display:grid;grid-template-rows:1fr;transition:grid-template-rows .55s cubic-bezier(.6,0,.2,1),visibility 0s}
+.junk>div{overflow:hidden;min-height:0}
+.junk.gone{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .55s cubic-bezier(.6,0,.2,1),visibility 0s .55s}
+.shelf{display:grid;grid-template-columns:repeat(5,1fr);color:var(--on-junk)}
+.shelf li{list-style:none;height:min(34vw,400px);min-height:290px;padding:18px 16px;display:flex;flex-direction:column;justify-content:space-between;background:var(--c);position:relative}
+.shelf{padding:0}
+.shelf b{font-size:clamp(1.5rem,2.7vw,2.35rem);line-height:.98;font-weight:900;font-stretch:112%;letter-spacing:-.02em;overflow-wrap:break-word}
+.shelf small{font-size:1rem;font-weight:600}
+.shelf li::after{content:"";position:absolute;left:0;bottom:0;height:6px;width:100%;background:var(--on-junk);transform-origin:left;animation:play var(--t) linear infinite}
+@keyframes play{from{transform:scaleX(0)}}
+.ad{background:var(--yellow);color:var(--on-junk)}
+.ad .w{padding:44px 0;display:grid;grid-template-columns:1fr 1.15fr;gap:48px;align-items:center}
+.ad b{display:block;font-size:clamp(1.9rem,4.4vw,3.3rem);line-height:.98;font-weight:900;font-stretch:112%;letter-spacing:-.025em;margin-top:8px}
+.kettles{display:grid;grid-template-columns:repeat(9,1fr);gap:10px}
+.kettles svg{width:100%;display:block}
+.next{background:var(--blue);color:#fff}
+.next .w{padding:34px 0;display:flex;align-items:center;gap:28px}
+.next b{font-size:clamp(1.5rem,3.4vw,2.5rem);line-height:1.02;font-weight:900;font-stretch:112%;letter-spacing:-.02em}
+.count{flex:none;font-size:clamp(4rem,10vw,7rem);font-weight:900;line-height:.8;width:.8em;text-align:center;font-variant-numeric:tabular-nums}
+.nag{position:fixed;inset:auto 0 0;z-index:5;background:var(--red);color:#fff;transition:transform .4s cubic-bezier(.6,0,.2,1),visibility 0s}
+.nag .w{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;font-weight:700;font-size:1.1rem;line-height:1.2}
+.nag button{flex:none;background:#fff;color:var(--on-junk);font-weight:800;min-height:46px;padding:0 20px;border-radius:23px}
+.nag.gone{transform:translateY(101%);visibility:hidden;transition:transform .4s,visibility 0s .4s}
+
+section.w{padding:88px 0 0}
+.sites{display:grid;grid-template-columns:1fr 280px;gap:64px;align-items:start;margin-top:32px}
+.sites>div{min-width:0}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:15px 20px 15px 0;vertical-align:top;border-top:1px solid var(--rule)}
+thead th{border:0;font-weight:400;color:var(--soft);padding-top:0}
+tbody th{font-size:1.25rem;font-weight:600;line-height:1.25}
+td:last-child{color:var(--soft);padding-right:0}
+.lead{max-width:38em;margin-top:12px;color:var(--soft)}
+.shot{display:block;width:100%;height:auto;border-radius:30px;border:1px solid var(--rule)}
+.get{display:grid;grid-template-columns:1fr 1fr;gap:32px 64px;margin-top:34px}
+.get ol{padding-left:1.3em;margin:14px 0 22px;display:grid;gap:8px}.get .go{margin-top:0}
+.get p{color:var(--soft)}.get p+.go{margin-top:20px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:30px 64px;margin-top:30px;padding-bottom:80px}
+dt{font-weight:600}dd{color:var(--soft)}
+footer{border-top:1px solid var(--rule)}footer .w{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;padding:32px 0 48px}
+footer h2{margin-right:auto;font-size:1.5rem}
+@media(max-width:820px){
+ .hero{grid-template-columns:1fr;row-gap:44px;padding:18px 0 48px}h1{margin-bottom:0;font-size:min(11.6vw,5rem)}.set{grid-column:1;grid-row:auto;padding:0}.hero{row-gap:28px}
+ .shelf{display:flex;overflow-x:auto;scrollbar-width:none}.shelf li{flex:0 0 190px;height:290px}
+ .ad .w,.sites,.get,dl{grid-template-columns:1fr}.ad .w{gap:28px;padding:34px 0}.kettles{gap:6px}
+ .shot{max-width:280px}section.w{padding-top:64px}
+ thead{display:none}tr{display:block;border-top:1px solid var(--rule);padding:14px 0}th,td{display:block;border:0;padding:2px 0}
+ td:nth-child(2)::before{content:"Off from the start: "}td:nth-child(3)::before{content:"Your choice: "}
+}
+@media(max-width:520px){.hero .b,.get .b{width:100%}.top{gap:18px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body style="--loud:4">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="k" viewBox="0 0 60 64"><path d="M14 24h30l5 32a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4zM13 30 2 20l6-3 9 7M20 20a9 6 0 0 1 18 0zM27 9h4v6h-4z" fill="currentColor"/><path d="M45 27c12-1 13 22 3 23" fill="none" stroke="currentColor" stroke-width="5"/></symbol></svg>
+<header class="w top"><img src="icon.svg" alt=""><strong>Quiet Feed</strong><button id="share" type="button">Share</button><a href="https://github.com/NB6RULES/QuietFeed">GitHub</a></header>
+<main>
+<div class="w hero">
+  <h1><span>YouTube</span><span>without</span><span>the Shorts.</span></h1>
+  <div class="intro">
+    <p>Quiet Feed is one app for YouTube, Instagram, Facebook, TikTok, X and Reddit. You pick which parts never load up in front of you.</p>
+    <div class="go" id="downloads">
+      <a class="b" data-apk data-os="android" href="https://github.com/NB6RULES/QuietFeed/releases/latest">Download for Android</a>
+      <a class="b o" data-os="ios" href="#iphone">Get it on iPhone</a>
+    </div>
+  </div>
+  <div class="set" id="switches">
+    <p>This page has the same junk. Switch it off.</p>
+    <button class="sw" type="button" role="switch" aria-checked="false" data-hide="shorts">Hide Shorts<i></i></button>
+    <button class="sw" type="button" role="switch" aria-checked="false" data-hide="ads">Block ads<i></i></button>
+    <button class="sw" type="button" role="switch" aria-checked="false" data-hide="app">Block “Open app”<i></i></button>
+    <button class="sw" type="button" role="switch" aria-checked="false" data-hide="autoplay">Turn off autoplay<i></i></button>
+    <div class="sum"><span id="left" aria-live="polite">4 distractions left</span><button id="all" type="button">Switch all off</button></div>
+  </div>
+</div>
+
+<div class="junk" data-part="shorts"><div><ul class="shelf" aria-label="Pretend Shorts">
+  <li style="--c:var(--pink);--t:5s"><b>Wait for the end</b><small>9.2M views</small></li>
+  <li style="--c:var(--yellow);--t:3.5s"><b>You’re making toast wrong</b><small>31M views</small></li>
+  <li style="--c:var(--green);--t:6s"><b>Part 47</b><small>No part 46</small></li>
+  <li style="--c:#ff7a1a;--t:4s"><b>He put what in the gearbox?</b><small>14M views</small></li>
+  <li style="--c:#8fb4ff;--t:7s"><b>It’s 2am. One more.</b><small>You, last night</small></li>
+</ul></div></div>
+
+<section class="w">
+  <h2>What you can switch off</h2>
+  <p class="lead">Ads and “Open app” pop-ups are blocked on all six from the start. Everything else is its own switch, so you can lose Reels and keep Stories.</p>
+  <div class="sites"><div><table>
+    <thead><tr><th scope="col">Site</th><th scope="col">Off from the start</th><th scope="col">Your choice</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">YouTube</th><td>Shorts</td><td>Home feed, suggested videos, Explore, comments, autoplay, end screens, endless scrolling</td></tr>
+      <tr><th scope="row">Instagram</th><td>Reels</td><td>Explore, Stories, home feed</td></tr>
+      <tr><th scope="row">Facebook</th><td>Reels</td><td>Stories, Watch, Marketplace, home feed</td></tr>
+      <tr><th scope="row">TikTok</th><td>For You</td><td>Explore, LIVE, comments</td></tr>
+      <tr><th scope="row">X</th><td>Explore and trends</td><td>Follow suggestions, home feed</td></tr>
+      <tr><th scope="row">Reddit</th><td>Popular and All</td><td>Trending topics, comments, home feed</td></tr>
+    </tbody></table></div>
+    <picture><source srcset="app-dark.webp" media="(prefers-color-scheme:dark)"><img class="shot" src="app-light.webp" width="415" height="900" alt="Quiet Feed home screen, with the most used app in a banner and all six apps below" loading="lazy"></picture>
+  </div>
+</section>
+
+<div class="junk" data-part="ads" style="margin-top:88px"><div><div class="ad"><div class="w">
+  <div><span>Sponsored</span><b>You looked at one kettle. Here are nine more.</b></div>
+  <div class="kettles" aria-hidden="true"><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg><svg viewBox="0 0 60 64"><use href="#k"/></svg></div>
+</div></div></div></div>
+
+<section class="w" id="get">
+  <h2>Get Quiet Feed</h2>
+  <p class="lead">It’s free and the code is public. It isn’t on Google Play or the App Store, so installing takes an extra step.</p>
+  <div class="get">
+    <div id="android"><h3>Android 8 or newer</h3>
+      <ol><li>Download the app and open the file.</li><li>If your phone asks, allow installs from your browser, then tap Install.</li><li>For new versions, tap Update inside the app.</li></ol>
+      <div class="go"><a class="b" data-apk href="https://github.com/NB6RULES/QuietFeed/releases/latest">Download for Android</a></div></div>
+    <div id="iphone"><h3>iPhone with iOS 16 or newer</h3>
+      <ol><li>Install <a href="https://sidestore.io">SideStore</a> or <a href="https://altstore.io">AltStore Classic</a>. Setup needs a computer.</li><li>Open this page on your iPhone and add Quiet Feed to your store.</li><li>Install it from there. Updates arrive in the same place.</li></ol>
+      <div class="go"><a class="b" href="sidestore://source?url=https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json">Add to SideStore</a><a class="b o" href="altstore://source?url=https://github.com/NB6RULES/QuietFeed/releases/latest/download/source.json">Add to AltStore</a></div>
+      <p style="margin-top:14px">Use another signing tool? <a href="https://github.com/NB6RULES/QuietFeed/releases/latest/download/QuietFeed.ipa">Download the IPA</a>.</p></div>
+  </div>
+</section>
+
+<section class="w">
+  <h2>Before you install</h2>
+  <dl>
+    <div><dt>Your logins stay on your phone</dt><dd>You sign in on each site’s own page. There’s no Quiet Feed account and no tracking. The app contacts GitHub to look for updates.</dd></div>
+    <div><dt>Some ads will still get through</dt><dd>Sites change their pages often. A filter can miss something until it’s updated.</dd></div>
+    <div><dt>Google may refuse to sign you in</dt><dd>It sometimes blocks sign-in from inside other apps. You can still watch YouTube signed out.</dd></div>
+    <div><dt>Quiet Feed is independent</dt><dd>It isn’t made by or connected to any of the six sites.</dd></div>
+  </dl>
+</section>
+
+<div class="junk" data-part="autoplay"><div><div class="next"><div class="w"><span class="count" id="count" aria-hidden="true">5</span><div><span>Up next</span><br><b>Ten more hours of this, whether you asked or not</b></div></div></div></div></div>
+</main>
+<footer><div class="w"><h2>If it helps, star it on GitHub.</h2><a class="b" href="https://github.com/NB6RULES/QuietFeed">Star on GitHub<span id="stars"></span></a><a href="https://github.com/NB6RULES/QuietFeed/issues">Report a problem</a></div></footer>
+<div class="nag" data-part="app"><div class="w"><span>This page is better in the app</span><button type="button" data-flip="app">Open app</button></div></div>
+<script>
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const repo = 'NB6RULES/QuietFeed', switches = [...$$('.sw')];
+const isOn = b => b.getAttribute('aria-checked') === 'true';
+function set(b, on) {
+  b.setAttribute('aria-checked', on);
+  for (const part of $$(`[data-part="${b.dataset.hide}"]`)) part.classList.toggle('gone', on);
+  const left = switches.filter(x => !isOn(x)).length;
+  document.body.style.setProperty('--loud', left);
+  $('#left').textContent = left ? `${left} distraction${left > 1 ? 's' : ''} left` : 'All quiet';
+  $('#all').textContent = left ? 'Switch all off' : 'Bring it back';
+}
+for (const b of switches) b.onclick = () => set(b, !isOn(b));
+$('#all').onclick = () => { const on = switches.some(b => !isOn(b)); for (const b of switches) set(b, on); };
+$('[data-flip]').onclick = () => { set($('[data-hide=app]'), true); $('[data-hide=app]').focus({preventScroll: true}); };
+let n = 5;
+if (!matchMedia('(prefers-reduced-motion:reduce)').matches) setInterval(() => $('#count').textContent = n = n > 1 ? n - 1 : 5, 1000);
+// Put the visitor's own phone first.
+if (/iPhone|iPad/.test(navigator.userAgent)) {
+  const box = $('#downloads'); box.prepend(box.querySelector('[data-os=ios]')); for (const b of box.children) b.classList.toggle('o');
+  $('.get').prepend($('#iphone'));
+}
+$('#share').onclick = async e => {
+  const url = location.href.split('#')[0];
+  try {
+    if (navigator.share) return await navigator.share({title: 'Quiet Feed', url});
+    await navigator.clipboard.writeText(url);
+    e.target.textContent = 'Link copied'; setTimeout(() => e.target.textContent = 'Share', 2000);
+  } catch {}
+};
+const get = path => fetch(`https://api.github.com/repos/${repo}${path}`).then(r => r.ok ? r.json() : null).catch(() => null);
+get('/releases/latest').then(release => {
+  if (!release) return;
+  const apk = release.assets.find(a => a.name === 'QuietFeed.apk');
+  for (const a of $$('[data-apk]')) {
+    if (apk) a.href = apk.browser_download_url;
+    else { a.textContent = 'Android version coming soon'; a.setAttribute('aria-disabled', 'true'); a.removeAttribute('href'); }
+  }
+  if (!apk) $('[data-os=ios]').classList.remove('o');
+});
+get('').then(data => { if (data?.stargazers_count) $('#stars').textContent = ` (${data.stargazers_count})`; });
+</script>
+</body></html>

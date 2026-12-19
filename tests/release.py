@@ -49,3 +49,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert source['sourceURL'] == release.BASE+'/latest/download/source.json'
     assert app['bundleIdentifier'] == release.ID and app['version'] == base
     print('Catalog checks passed')
+    update = release.android(test_file,'2.3.14')
+    assert update['versionCode'] == 2003014 and update['sha256'] == v['sha256']
+    assert update['url'] == release.BASE+'/download/v2.3.14/QuietFeed.apk'
+    print('Android update file checks passed')
