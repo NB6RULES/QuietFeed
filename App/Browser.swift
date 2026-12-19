@@ -17,13 +17,21 @@ import WebKit
     private var ready = false
     private let refresh = UIRefreshControl()
 
-    init(site: Site, startURL: URL) {
+    /// Carries "watch", "browse" and "leave" requests from a YouTube view to the app.
+    static var command: ((Browser,String,String) -> Void)?
+    /// YouTube only: "browse" for the feed, "player" for the view that keeps playing.
+    let role: String?
+
+    init(site: Site, startURL: URL, player: Bool = false) {
+        role = site.id == "youtube" ? (player ? "player" : "browse") : nil
         self.site = site
         self.startURL = startURL
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.userContentController = controller
+        // The tap that opened the video happened in the other view.
+        if player { config.mediaTypesRequiringUserActionForPlayback = [] }
         self.web = WKWebView(frame:.zero, configuration:config)
         super.init()
         // The right edge is reserved for the site menu, even after going back.
@@ -31,10 +39,17 @@ import WebKit
         web.navigationDelegate = self
         web.uiDelegate = self
         refresh.addAction(UIAction { [weak self] _ in self?.reload() }, for:.valueChanged)
-        web.scrollView.refreshControl = refresh
+        if !player { web.scrollView.refreshControl = refresh }
         observations = [
             web.observe(\.url, options:[.new]) { [weak self] view, _ in
-                MainActor.assumeIsolated { self?.address = view.url?.host ?? "" }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.address = view.url?.host ?? ""
+                    // Search, for example, belongs in the feed view.
+                    if self.role == "player", let url = view.url, url.path != "/watch", self.site.owns(host:self.address) {
+                        Self.command?(self,"leave",url.path + (url.query.map { "?" + $0 } ?? ""))
+                    }
+                }
             },
             web.observe(\.underPageBackgroundColor, options:[.initial,.new]) { [weak self] view, _ in
                 MainActor.assumeIsolated { self?.pageColor = view.underPageBackgroundColor }
@@ -66,7 +81,8 @@ import WebKit
         settings = values
         installAdRules()
         let script = try! String(contentsOf:Bundle.main.url(forResource:"Filters",withExtension:"js")!,encoding:.utf8)
-        let model = String(decoding:try! JSONEncoder().encode(site), as:UTF8.self)
+        var model = String(decoding:try! JSONEncoder().encode(site), as:UTF8.self)
+        if let role { model = "{\"role\":\"" + role + "\"," + model.dropFirst() }
         let config = String(decoding:try! JSONEncoder().encode(values), as:UTF8.self)
         let code = "void " + script + "(" + model + "," + config + ");"
         controller.removeAllUserScripts()
@@ -90,6 +106,10 @@ import WebKit
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let url = action.request.url, url.scheme == "https", let host = url.host?.lowercased() else {
             decisionHandler(.cancel)
+            if let url = action.request.url, url.scheme == "quietfeed", let kind = url.host, url.path.hasPrefix("/") {
+                Self.command?(self,kind,url.path + (url.query.map { "?" + $0 } ?? ""))
+                return
+            }
             // Films that only play in the YouTube app link to it in the player.
             if action.navigationType == .linkActivated, action.request.url?.scheme == "vnd.youtube" { external = webView.url }
             return
@@ -115,7 +135,8 @@ import WebKit
         ["apps.apple.com","itunes.apple.com","play.google.com","app.adjust.com"].contains(host) ||
             [".app.link",".onelink.me",".app.goo.gl",".page.link"].contains { host.hasSuffix($0) }
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { refresh.endRefreshing() }
+    @Published private(set) var loads = 0
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { refresh.endRefreshing(); loads += 1 }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { failure = nil }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { report(error) }
@@ -188,4 +209,55 @@ struct Page: UIViewRepresentable {
         for pan in coordinator.edges { view.removeGestureRecognizer(pan) }
         view.pauseAllMediaPlayback(completionHandler:nil)
     }
+}
+
+/// The YouTube video that carries on in a corner while you browse.
+@MainActor final class Player: ObservableObject {
+    @Published private(set) var browser: Browser?
+    @Published private(set) var small = false
+    @Published private(set) var paused = false
+    /// Where the video sits in the page, in points.
+    @Published private(set) var top: CGFloat = 0
+    @Published private(set) var height: CGFloat = 220
+
+    func open(_ path: String, settings: [String:Bool]) {
+        guard let site = Site.find("youtube") else { return }
+        if let browser { browser.open(path) } else {
+            let browser = Browser(site:site,startURL:site.url(path),player:true)
+            self.browser = browser
+            browser.start(settings)
+        }
+        paused = false
+        expand()
+    }
+    func expand() {
+        browser?.web.evaluateJavaScript("globalThis.quietFeedMini?.(false)",in:nil,in:.defaultClient,completionHandler:nil)
+        withAnimation(.easeInOut(duration:0.25)) { small = false }
+    }
+    /// The page can still be loading when the video shrinks, so measure again after.
+    func settle() {
+        guard small else { return }
+        measure()
+        for wait in [0.5,1.5,4] { DispatchQueue.main.asyncAfter(deadline:.now() + wait) { [weak self] in if self?.small == true { self?.measure() } } }
+    }
+    func shrink() {
+        guard browser != nil, !small else { return }
+        measure { [weak self] in self?.settle() }
+    }
+    private func measure(then: (() -> Void)? = nil) {
+        guard let browser else { return }
+        browser.web.evaluateJavaScript("globalThis.quietFeedMini?.(true)",in:nil,in:.defaultClient) { [weak self] result in
+            guard let self else { return }
+            let parts = ((try? result.get()) as? String ?? "").split(separator:",").compactMap { Double($0).map { CGFloat($0) } }
+            self.top = parts.count == 2 ? parts[0] : 0
+            self.height = parts.count == 2 ? parts[1] : browser.web.bounds.width * 9 / 16
+            if let then { withAnimation(.easeInOut(duration:0.25)) { self.small = true }; then() }
+        }
+    }
+    func toggle() {
+        browser?.web.evaluateJavaScript("globalThis.quietFeedToggle?.()",in:nil,in:.defaultClient) { [weak self] result in
+            self?.paused = (try? result.get()) as? String == "paused"
+        }
+    }
+    func close() { browser = nil; small = false }
 }

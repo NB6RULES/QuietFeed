@@ -52,7 +52,11 @@ public final class MainActivity extends Activity implements Pane.Host {
     private TextView address;
     private Mascot peek, puller;
     private View failure, movie;
-    private Pane pane;
+    private Pane pane, player;
+    private FrameLayout stage;
+    private View playerControls;
+    private ImageView playButton;
+    private boolean small;
     private Dialog sheet;
     private WebChromeClient.CustomViewCallback movieDone;
     private ValueCallback<Uri[]> picked;
@@ -68,6 +72,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         home = new FrameLayout(this);
         root.addView(home);
         buildReader();
+        buildPlayer();
         setContentView(root);
         edges(ui.backdrop, ui.backdrop);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -90,6 +95,9 @@ public final class MainActivity extends Activity implements Pane.Host {
         for (Site site : sites) if (site.id.equals(first)) {
             open(site, null);
             if (getIntent().hasExtra("menu")) root.post(() -> controls(site, true));
+            String watch = getIntent().getStringExtra("watch");
+            if (watch != null) play("/watch?v=" + watch);
+            if (getIntent().hasExtra("mini")) root.postDelayed(this::shrink, 26_000);
         }
     }
 
@@ -261,7 +269,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         store.opened(site);
         Pane next = panes.get(site.id);
         boolean fresh = next == null;
-        if (fresh) { next = new Pane(this, site, store, this); panes.put(site.id, next); }
+        if (fresh) { next = new Pane(this, site, store, this, false); panes.put(site.id, next); }
         if (pane != next) {
             if (pane != null) { pane.onPause(); page.removeView(pane); }
             pane = next;
@@ -287,6 +295,120 @@ public final class MainActivity extends Activity implements Pane.Host {
         }
     }
 
+    // The video that carries on in a corner while you browse
+
+    private void buildPlayer() {
+        stage = new FrameLayout(this);
+        stage.setVisibility(View.GONE);
+        stage.setClickable(true);
+        FrameLayout controls = new FrameLayout(this);
+        playerControls = Ui.tap(controls, "Open the video", this::expand);
+        playButton = ui.icon(R.drawable.pause, 0xFFFFFFFF, 10);
+        controls.addView(Ui.tap(playButton, "Pause", () -> player.evaluateJavascript("globalThis.quietFeedToggle?.()",
+            state -> playing(!"\"paused\"".equals(state)))), new FrameLayout.LayoutParams(ui.dp(46), ui.dp(46), Gravity.TOP | Gravity.START));
+        controls.addView(Ui.tap(ui.icon(R.drawable.close, 0xFFFFFFFF, 10), "Close the video", this::closePlayer),
+            new FrameLayout.LayoutParams(ui.dp(46), ui.dp(46), Gravity.TOP | Gravity.END));
+        root.addView(stage, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+    private void playing(boolean on) {
+        playButton.setImageResource(on ? R.drawable.pause : R.drawable.play);
+        playButton.setContentDescription(on ? "Pause" : "Play");
+    }
+
+    private void play(String path) {
+        Site youtube = null;
+        for (Site site : sites) if (site.id.equals("youtube")) youtube = site;
+        if (youtube == null) return;
+        if (player == null) {
+            player = new Pane(this, youtube, store, this, true);
+            stage.addView(player, new FrameLayout.LayoutParams(MATCH, MATCH));
+            stage.addView(playerControls, new FrameLayout.LayoutParams(MATCH, MATCH));
+        }
+        player.loadUrl(youtube.url(path));
+        playing(true);
+        expand();
+    }
+
+    private void expand() {
+        if (player == null) return;
+        small = false;
+        player.evaluateJavascript("globalThis.quietFeedMini?.(false)", null);
+        player.setScaleX(1);
+        player.setScaleY(1);
+        player.setTranslationY(0);
+        player.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
+        stage.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
+        stage.setClipToOutline(false);
+        stage.setElevation(0);
+        stage.setBackgroundColor(ui.backdrop);
+        playerControls.setVisibility(View.GONE);
+        stage.setVisibility(View.VISIBLE);
+        player.sample();
+    }
+
+    private void shrink() {
+        measure();
+        // The page can still be loading, so measure again after.
+        for (int wait : new int[]{500, 1500, 4000}) root.postDelayed(() -> { if (small) measure(); }, wait);
+    }
+
+    private void measure() {
+        if (player == null) return;
+        player.evaluateJavascript("globalThis.quietFeedMini?.(true)", place -> {
+            if (player == null) return;
+            float density = getResources().getDisplayMetrics().density;
+            int width = root.getWidth() - root.getPaddingLeft() - root.getPaddingRight(), height = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
+            float top = 0, tall = width * 9 / 16f;
+            try {
+                String[] parts = place.replace("\"", "").split(",");
+                top = Float.parseFloat(parts[0]) * density;
+                tall = Float.parseFloat(parts[1]) * density;
+            } catch (RuntimeException error) { /* Keep the usual shape. */ }
+            small = true;
+            float scale = Math.min(ui.dp(230), width * .56f) / width;
+            player.setLayoutParams(new FrameLayout.LayoutParams(width, height));
+            player.setPivotX(0);
+            player.setPivotY(0);
+            player.setScaleX(scale);
+            player.setScaleY(scale);
+            player.setTranslationY(-top * scale);
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(Math.round(width * scale), Math.round(tall * scale), Gravity.BOTTOM | Gravity.END);
+            corner.setMargins(0, 0, ui.dp(12), ui.dp(66));
+            stage.setLayoutParams(corner);
+            stage.setBackground(ui.shape(8, 0xFF000000));
+            stage.setClipToOutline(true);
+            stage.setElevation(ui.dp(8));
+            playerControls.setVisibility(View.VISIBLE);
+            if (pane != null) pane.sample(); else edges(ui.backdrop, ui.backdrop);
+        });
+    }
+
+    private void closePlayer() {
+        if (player == null) return;
+        Pane old = player;
+        player = null;
+        small = false;
+        stage.removeAllViews();
+        stage.setVisibility(View.GONE);
+        old.destroy();
+        if (pane != null) pane.sample(); else edges(ui.backdrop, ui.backdrop);
+    }
+
+    @Override public void command(Pane from, String kind, String path) {
+        if (!path.startsWith("/") || from != pane && from != player) return;
+        switch (kind) {
+            case "watch" -> play(path);
+            case "browse" -> { if (from == player) shrink(); open(from.site, path); }
+            case "leave" -> { if (from == player) { closePlayer(); open(from.site, path); } }
+            default -> { }
+        }
+    }
+
+    private void configureAll() {
+        if (pane != null) pane.configure();
+        if (player != null) player.configure();
+    }
+
     private void goHome() {
         if (pane != null) { pane.onPause(); page.removeView(pane); pane = null; }
         clearFailure();
@@ -305,8 +427,13 @@ public final class MainActivity extends Activity implements Pane.Host {
         address.setText(host == null ? "" : "Signing in at " + host);
         address.setVisibility(host == null ? View.GONE : View.VISIBLE);
     }
-    @Override public void loaded(Pane from) { if (from == pane) pulling(0); }
-    @Override public void sampled(Pane from, int top, int bottom) { if (from == pane) edges(top, bottom); }
+    @Override public void loaded(Pane from) {
+        if (from == pane) pulling(0);
+        if (from == player && small) shrink();
+    }
+    @Override public void sampled(Pane from, int top, int bottom) {
+        if (from == (player != null && !small ? player : pane)) edges(top, bottom);
+    }
 
     /** Colours the strips behind the status and navigation bars like the page beside them. */
     private void edges(int top, int bottom) {
@@ -328,6 +455,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             (lightTop ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0) | (lightBottom ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
     }
     @Override public void gone(Pane from) {
+        if (from == player) { closePlayer(); return; }
         panes.remove(from.site.id);
         if (from == pane) goHome();
         from.destroy();
@@ -342,6 +470,10 @@ public final class MainActivity extends Activity implements Pane.Host {
         puller.setScaleY(.7f + .3f * shown);
     }
     @Override public void failed(Pane from, String reason) {
+        if (from == player) {
+            closePlayer();
+            android.widget.Toast.makeText(this, "The video didn’t open. " + reason, android.widget.Toast.LENGTH_LONG).show();
+        }
         if (from != pane) return;
         pulling(0);
         clearFailure();
@@ -432,7 +564,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         head.addView(Ui.tap(reset, "Reset " + site.name + " filters", () -> {
             store.reset(site);
             drawTiles(tiles, site);
-            if (pane != null) pane.configure();
+            configureAll();
         }), ui.size(WRAP, 48));
         body.addView(head);
         body.addView(tiles);
@@ -485,7 +617,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             row.setOnCheckedChangeListener((view, on) -> {
                 if (on != store.on(site, rule)) store.toggle(site, rule);
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                if (pane != null) pane.configure();
+                configureAll();
             });
             if (!rule.note().isEmpty()) row.setTooltipText(rule.note());
             list.addView(row, ui.size(MATCH, WRAP));
@@ -534,6 +666,7 @@ public final class MainActivity extends Activity implements Pane.Host {
     }
 
     private void clearData() {
+        closePlayer();
         for (Pane old : panes.values()) { old.clearCache(true); old.destroy(); }
         panes.clear();
         CookieManager.getInstance().removeAllCookies(null);
@@ -588,16 +721,18 @@ public final class MainActivity extends Activity implements Pane.Host {
 
     @Override @SuppressWarnings("deprecation") @SuppressLint("GestureBackNavigation") public void onBackPressed() {
         if (movie != null) fullscreen(null, null);
+        else if (player != null && !small) shrink();
         else if (pane == null) super.onBackPressed();
         else if (failure == null && pane.canGoBack()) pane.goBack();
         else goHome();
     }
 
-    @Override protected void onResume() { super.onResume(); if (pane != null) pane.onResume(); updater.resumed(); }
-    @Override protected void onPause() { if (pane != null) pane.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (pane != null) pane.onResume(); if (player != null) player.onResume(); updater.resumed(); }
+    @Override protected void onPause() { if (pane != null) pane.onPause(); if (player != null) player.onPause(); super.onPause(); }
     @Override protected void onStop() { CookieManager.getInstance().flush(); super.onStop(); }
     @Override protected void onDestroy() {
         updater.close();
+        if (player != null) player.destroy();
         if (sheet != null) sheet.dismiss();
         for (Pane old : panes.values()) old.destroy();
         super.onDestroy();
@@ -607,6 +742,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         ui = new Ui(this);
         address.setTextColor(ui.text);
         drawHome();
+        if (small) root.post(this::shrink);
         if (pane == null) edges(ui.backdrop, ui.backdrop); else pane.sample();
     }
 }

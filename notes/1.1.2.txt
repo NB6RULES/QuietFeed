@@ -1,0 +1,1 @@
+YouTube videos keep playing in a small window while you browse. Go back from a video and it moves to the corner. Tap it to open it again, or use its buttons to pause and close.

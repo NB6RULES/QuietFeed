@@ -9,6 +9,8 @@ snap() { name=$1; wait=$2; shift 2; adb shell am start -S -W -n $app/.MainActivi
 snap 1-first 8
 snap 2-youtube 30 --es open youtube
 snap 3-menu 12 --es open youtube --es menu 1
+snap 3b-watch 35 --es open youtube --es watch RsmYsMzIZLA
+snap 3c-mini 38 --es open youtube --es watch RsmYsMzIZLA --es mini 1
 snap 4-home 4
 adb shell input tap 960 170; sleep 2; adb exec-out screencap -p > shots/4b-settings.png
 adb shell cmd uimode night yes
