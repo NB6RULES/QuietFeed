@@ -317,7 +317,12 @@ enum Sponsors {
         if code == 404 { return "[]" }
         guard code == 200, let list = (try? JSONSerialization.jsonObject(with:data)) as? [[String:Any]] else { return nil }
         let marked = list.first { $0["videoID"] as? String == id }?["segments"] as? [[String:Any]] ?? []
-        let pairs = marked.compactMap { ($0["segment"] as? [NSNumber])?.map(\.doubleValue) }.filter { $0.count == 2 && $0[1] > $0[0] && $0[0] >= 0 }
-        return "[" + pairs.map { "[\($0[0]),\($0[1])]" }.joined(separator:",") + "]"
+        var pairs: [String] = []
+        for item in marked {
+            guard let pair = item["segment"] as? [NSNumber], pair.count == 2 else { continue }
+            let start = pair[0].doubleValue, end = pair[1].doubleValue
+            if start >= 0 && end > start { pairs.append("[\(start),\(end)]") }
+        }
+        return "[" + pairs.joined(separator:",") + "]"
     }
 }
