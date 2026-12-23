@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import CryptoKit
 
 @MainActor final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let web: WKWebView
@@ -48,6 +49,7 @@ import WebKit
                     // Search, for example, belongs in the feed view.
                     guard let url = view.url, self.address == self.site.domain else { return }
                     let path = url.path + (url.query.map { "?" + $0 } ?? "")
+                    self.lookUpSponsors(url)
                     if self.role == "player", url.path != "/watch" { Self.command?(self,"leave",path) }
                     // A video YouTube opened by itself, such as autoplay or a link
                     // in a description, still goes to the player.
@@ -143,7 +145,33 @@ import WebKit
             [".app.link",".onelink.me",".app.goo.gl",".page.link"].contains { host.hasSuffix($0) }
     }
     @Published private(set) var loads = 0
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { refresh.endRefreshing(); loads += 1 }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        refresh.endRefreshing()
+        loads += 1
+        if let url = webView.url { lookUpSponsors(url) }
+    }
+
+    private var segments: [String:String] = [:]
+    private var asking: Set<String> = []
+    /// Fetches the open video's sponsor segments, then hands them to the page script.
+    func lookUpSponsors(_ url: URL) {
+        guard site.id == "youtube", settings["sponsor"] == true, url.path == "/watch",
+              let id = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{ $0.name == "v" })?.value,
+              id.range(of:#"^[A-Za-z0-9_-]{11}$"#,options:.regularExpression) != nil else { return }
+        if let known = segments[id] { give(id,known); return }
+        guard asking.insert(id).inserted else { return }
+        Task { [weak self] in
+            let found = await Sponsors.find(id)
+            guard let self else { return }
+            self.asking.remove(id)
+            guard let found else { return }
+            self.segments[id] = found
+            self.give(id,found)
+        }
+    }
+    private func give(_ id: String,_ list: String) {
+        web.evaluateJavaScript("(globalThis.qfSeg ||= {})['\(id)'] = \(list)",in:nil,in:.defaultClient,completionHandler:nil)
+    }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { failure = nil }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { report(error) }
@@ -276,4 +304,20 @@ struct Page: UIViewRepresentable {
         }
     }
     func close() { browser = nil; small = false }
+}
+
+/// SponsorBlock lookup. Only the first 4 characters of the video ID's hash are
+/// sent, which matches many videos, so the server can't tell which one is open.
+enum Sponsors {
+    static func find(_ id: String) async -> String? {
+        let hash = SHA256.hash(data:Data(id.utf8)).map { String(format:"%02x",$0) }.joined()
+        guard let url = URL(string:"https://sponsor.ajay.app/api/skipSegments/\(hash.prefix(4))?category=sponsor&actionType=skip"),
+              let (data,response) = try? await URLSession(configuration:.ephemeral).data(from:url),
+              let code = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        if code == 404 { return "[]" }
+        guard code == 200, let list = (try? JSONSerialization.jsonObject(with:data)) as? [[String:Any]] else { return nil }
+        let marked = list.first { $0["videoID"] as? String == id }?["segments"] as? [[String:Any]] ?? []
+        let pairs = marked.compactMap { ($0["segment"] as? [NSNumber])?.map(\.doubleValue) }.filter { $0.count == 2 && $0[1] > $0[0] && $0[0] >= 0 }
+        return "[" + pairs.map { "[\($0[0]),\($0[1])]" }.joined(separator:",") + "]"
+    }
 }

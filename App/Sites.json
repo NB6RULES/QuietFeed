@@ -37,6 +37,13 @@
             "note": "Only when YouTube offers a Skip button"
           },
           {
+            "id": "sponsor",
+            "label": "Skip sponsor segments",
+            "on": true,
+            "css": "",
+            "note": "Uses SponsorBlock, where viewers mark the sponsored parts of videos"
+          },
+          {
             "id": "app",
             "label": "Block “Open app”",
             "on": true,

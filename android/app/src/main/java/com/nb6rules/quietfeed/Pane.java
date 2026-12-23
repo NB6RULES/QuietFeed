@@ -167,6 +167,30 @@ final class Pane extends WebView {
         return handled;
     }
 
+    private final java.util.Map<String, String> segments = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<String> asking = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Fetches the open video's sponsor segments, then hands them to the page script. */
+    private void lookUpSponsors(String url) {
+        Uri to = Uri.parse(url);
+        if (!site.id.equals("youtube") || !store.on(site, "sponsor") || !"/watch".equals(to.getPath()) || to.isOpaque()) return;
+        String id = to.getQueryParameter("v");
+        if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return;
+        String known = segments.get(id);
+        if (known != null) { give(id, known); return; }
+        if (!asking.add(id)) return;
+        new Thread(() -> {
+            String found = Sponsors.find(id);
+            asking.remove(id);
+            if (found == null) return;
+            segments.put(id, found);
+            post(() -> give(id, found));
+        }, "sponsors").start();
+    }
+    private void give(String id, String list) {
+        evaluateJavascript("(globalThis.qfSeg ||= {})['" + id + "'] = " + list, null);
+    }
+
     private static String path(Uri url) {
         return url.getEncodedPath() + (url.getEncodedQuery() == null ? "" : "?" + url.getEncodedQuery());
     }
@@ -205,12 +229,13 @@ final class Pane extends WebView {
             // Older WebView versions cannot add a script before the page starts.
             if (handler == null && name != null && site.owns(name)) evaluateJavascript(script(), null);
         }
-        @Override public void onPageFinished(WebView view, String url) { host.loaded(Pane.this); sampleSoon(); }
+        @Override public void onPageFinished(WebView view, String url) { host.loaded(Pane.this); sampleSoon(); lookUpSponsors(url); }
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
             sampleSoon();
             // Search, for example, belongs in the feed view.
             Uri to = Uri.parse(url);
             if (!site.domain.equals(to.getHost()) || !site.id.equals("youtube")) return;
+            lookUpSponsors(url);
             boolean watch = "/watch".equals(to.getPath());
             if (player && !watch) post(() -> host.command(Pane.this, "leave", path(to)));
             // A video YouTube opened by itself, such as autoplay or a link in a

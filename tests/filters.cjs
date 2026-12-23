@@ -108,6 +108,26 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
           assert.equal(await tab.locator('#head').isVisible(),true);
           await tab.close();
         }
+        // Sponsor segments are skipped once, then left alone.
+        const sb = await browser.newPage({viewport:{width:390,height:844}});
+        await sb.addInitScript({content:'void '+script+'('+JSON.stringify(site)+','+JSON.stringify(defaults)+');'});
+        await sb.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body><div id="movie_player"><video></video></div>'}));
+        await sb.goto('https://m.youtube.com/watch?v=abcdefghijk');
+        await sb.waitForFunction(()=>!!window.quietFeedApply);
+        const times = await sb.evaluate(()=>{
+          const v = document.querySelector('video');
+          let t = 12;
+          Object.defineProperty(v,'currentTime',{get:()=>t,set:x=>{ t = x; }});
+          (globalThis.qfSeg ||= {}).abcdefghijk = [[10,40],[100,130]];
+          v.dispatchEvent(new Event('timeupdate'));
+          const first = t;
+          t = 15;
+          v.dispatchEvent(new Event('timeupdate'));
+          return [first,t];
+        });
+        assert.deepEqual(times,[40,15]);
+        assert.equal(await sb.evaluate(()=>document.getElementById('quiet-feed-guard').shadowRoot.querySelector('.note').textContent),'Skipped sponsor');
+        await sb.close();
         await apply({home:true,autoplay:true,comments:true});
         assert.equal(await page.locator('.ytp-autonav-toggle-button').getAttribute('aria-checked'),'false');
         await visible('#feed',false);
