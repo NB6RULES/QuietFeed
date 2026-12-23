@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 /** One entry from Sites.json, which the iPhone app also uses. */
 final class Site {
-    record Rule(String id, String label, String note, boolean on) {}
+    record Rule(String id, String label, String note, boolean on, String group) {}
     record Link(String name, String path) {}
 
     final String id, name, domain, iconHost, json;
@@ -29,10 +29,11 @@ final class Site {
         for (int i = 0; i < 2; i++) colors[i] = Color.parseColor("#" + data.getJSONArray("colors").getString(i));
         JSONArray groups = data.getJSONArray("groups");
         for (int i = 0; i < groups.length(); i++) {
+            String group = groups.getJSONObject(i).getString("name");
             JSONArray items = groups.getJSONObject(i).getJSONArray("items");
             for (int j = 0; j < items.length(); j++) {
                 JSONObject rule = items.getJSONObject(j);
-                rules.add(new Rule(rule.getString("id"), rule.getString("label"), rule.getString("note"), rule.getBoolean("on")));
+                rules.add(new Rule(rule.getString("id"), rule.getString("label"), rule.getString("note"), rule.getBoolean("on"), group));
             }
         }
         JSONArray shortcuts = data.getJSONArray("links");

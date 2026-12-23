@@ -29,6 +29,15 @@ extension Font {
         guard let file = files[name] else { return .system(size:scaled) }
         return Font(CTFontCreateWithGraphicsFont(file,scaled,nil,nil))
     }
+    private static let dialFile: CGFont? = Bundle.main.url(forResource:"Archivo-Variable",withExtension:"ttf")
+        .flatMap { CGDataProvider(url:$0 as CFURL) }.flatMap { CGFont($0) }
+    /// Heavy and wide when nothing is filtered, plain when everything is.
+    static func dial(_ size: CGFloat, quiet: Double) -> Font {
+        let scaled = UIFontMetrics(forTextStyle:.largeTitle).scaledValue(for:size)
+        let axes = ["Weight": 860 - 460 * quiet, "Width": 114 - 14 * quiet] as CFDictionary
+        guard let font = dialFile?.copy(withVariations:axes) else { return loud(size) }
+        return Font(CTFontCreateWithGraphicsFont(font,scaled,nil,nil))
+    }
     static func loud(_ size: CGFloat) -> Font { archivo("Loud",size,.largeTitle) }
     static func strong(_ size: CGFloat) -> Font { archivo("SemiBold",size,.body) }
     static func plain(_ size: CGFloat) -> Font { archivo("Regular",size,.body) }
@@ -138,6 +147,15 @@ struct PlayerView: View {
                 .frame(width:width,height:height,alignment:.topLeading)
                 .clipShape(RoundedRectangle(cornerRadius:small ? 8 : 0))
                 .overlay { if small { controls } else if let failure = browser.failure { failed(failure) } }
+                .overlay(alignment:.topLeading) {
+                    if !small {
+                        Button { player.shrink() } label: {
+                            Image(systemName:"chevron.down").font(.system(size:17,weight:.bold)).foregroundColor(.white)
+                                .frame(width:34,height:34).background(Color.black.opacity(0.55),in:Circle())
+                                .frame(width:52,height:48).contentShape(Rectangle())
+                        }.accessibilityLabel("Make the video small")
+                    }
+                }
                 .shadow(color:.black.opacity(small ? 0.35 : 0),radius:10,y:3)
                 .padding(.trailing,small ? 12 : 0).padding(.bottom,small ? 62 : 0)
                 .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing)
@@ -390,46 +408,60 @@ struct Controls: View {
     @EnvironmentObject private var choices: Choices
 
     var body: some View {
+        let total = site.rules.count
+        let off = choices.settings(for:site).values.filter { $0 }.count
         ScrollView {
             VStack(alignment:.leading,spacing:0) {
-                if go != nil { switcher.padding(.bottom,26) }
-                HStack(alignment:.firstTextBaseline) {
-                    Text(site.name).font(.loud(34)).tracking(-0.8).accessibilityAddTraits(.isHeader)
+                if go != nil { switcher.padding(.bottom,30) }
+                // The name gets quieter as you switch things off, like the website.
+                Text(site.name).font(.dial(54,quiet:Double(off) / Double(max(total,1))))
+                    .tracking(-1.4).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                    .animation(.easeInOut(duration:0.3),value:off)
+                HStack {
+                    Text(off == total ? "All quiet" : "\(total - off) still showing").font(.plain(17)).foregroundColor(.soft)
                     Spacer()
-                    Button { choices.reset(site) } label: { Text("Reset").font(.plain(17)).underline(color:.rule).frame(minWidth:44,minHeight:44) }
-                        .accessibilityLabel("Reset \(site.name) filters")
-                }.padding(.bottom,8)
-                ForEach(site.rules) { rule in
-                    Toggle(isOn:choices.binding(site,rule)) { Text(rule.label).font(.plain(18)) }
-                        .tint(.switchedOn).frame(minHeight:54)
-                        .overlay(alignment:.top) { Rule() }
-                        .accessibilityHint(rule.note)
+                    Button {
+                        if off == total { choices.reset(site) } else { choices.setAll(site,true) }
+                    } label: {
+                        Text(off == total ? "Reset" : "Switch all off").font(.plain(17)).underline(color:.rule).frame(minHeight:44)
+                    }
                 }
-                Rule()
-            }.padding(.horizontal,20).padding(.top,28).padding(.bottom,16)
+                ForEach(site.groups,id:\.name) { group in
+                    Text(group.name).font(.strong(15)).foregroundColor(.soft).padding(.top,22).padding(.bottom,4)
+                    ForEach(group.items) { rule in
+                        Toggle(isOn:choices.binding(site,rule)) { Text(rule.label).font(.plain(18)) }
+                            .tint(.switchedOn).frame(minHeight:54)
+                            .overlay(alignment:.top) { Rule() }
+                            .accessibilityHint(rule.note)
+                    }
+                    Rule()
+                }
+            }.padding(.horizontal,20).padding(.top,24).padding(.bottom,16)
         }
         .foregroundColor(.words)
         .background(Color.page.ignoresSafeArea())
         .buttonStyle(Press())
-        .presentationDetents([.fraction(0.66),.large])
+        .presentationDetents([.fraction(0.7),.large])
         .presentationDragIndicator(.visible)
     }
 
     private var switcher: some View {
-        HStack(spacing:0) {
-            spot("Home",selected:false) { go?(nil,nil) } icon: { Image(systemName:"house.fill").font(.system(size:23)).frame(width:36,height:36) }
+        HStack(alignment:.top,spacing:0) {
+            spot("Home",selected:false) { go?(nil,nil) } icon: { Image(systemName:"house.fill").font(.system(size:22)).frame(width:34,height:34) }
             ForEach(Site.all) { other in
-                spot(other.name,selected:other.id == site.id) { go?(other,nil) } icon: { Logo(site:other,size:36) }
+                spot(other.name,selected:other.id == site.id) { go?(other,nil) } icon: { Logo(site:other,size:34) }
             }
         }
     }
 
     private func spot<Icon:View>(_ name:String, selected:Bool, action:@escaping () -> Void, @ViewBuilder icon:() -> Icon) -> some View {
         Button(action:action) {
-            VStack(spacing:7) {
+            VStack(spacing:6) {
                 icon()
-                (selected ? Color.words : .clear).frame(width:36,height:3)
-            }.frame(maxWidth:.infinity,minHeight:48).contentShape(Rectangle())
+                Text(name).font(selected ? .strong(11) : .plain(11)).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundColor(selected ? .words : .soft)
+                (selected ? Color.words : .clear).frame(height:3)
+            }.frame(maxWidth:.infinity).padding(.horizontal,1).contentShape(Rectangle())
         }
         .accessibilityLabel(name).accessibilityAddTraits(selected ? .isSelected : [])
     }

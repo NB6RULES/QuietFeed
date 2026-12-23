@@ -5,9 +5,11 @@ enum SiteGesture {
 
     // Require a deliberate inward swipe. A vertical scroll near the edge
     // or a drag that returns to its starting point should leave the page alone.
-    static func action(fromRight: Bool, dx: CGFloat, dy: CGFloat, canGoBack: Bool) -> SiteGesture? {
+    // A quick flick counts sooner than a slow drag.
+    static func action(fromRight: Bool, dx: CGFloat, dy: CGFloat, canGoBack: Bool, speed: CGFloat = 0) -> SiteGesture? {
         let inward = fromRight ? -dx : dx
-        guard inward >= 40, inward > abs(dy) else { return nil }
+        let fast = (fromRight ? -speed : speed) > 450
+        guard inward >= 40 || fast && inward >= 14, inward > abs(dy) else { return nil }
         if fromRight { return .menu }
         return canGoBack ? .back : .allSites
     }
@@ -92,6 +94,10 @@ struct Site: Codable, Identifiable {
             self.values[key] = enabled
             UserDefaults.standard.set(self.values, forKey: "filters")
         })
+    }
+    func setAll(_ site: Site, _ on: Bool) {
+        for rule in site.rules { values[site.id + "." + rule.id] = on }
+        UserDefaults.standard.set(values, forKey: "filters")
     }
     func reset(_ site: Site) {
         for rule in site.rules { values.removeValue(forKey: site.id + "." + rule.id) }

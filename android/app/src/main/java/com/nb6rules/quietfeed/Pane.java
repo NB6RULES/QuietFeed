@@ -210,7 +210,16 @@ final class Pane extends WebView {
             sampleSoon();
             // Search, for example, belongs in the feed view.
             Uri to = Uri.parse(url);
-            if (player && to.getHost() != null && site.owns(to.getHost()) && !"/watch".equals(to.getPath())) post(() -> host.command(Pane.this, "leave", path(to)));
+            if (!site.domain.equals(to.getHost()) || !site.id.equals("youtube")) return;
+            boolean watch = "/watch".equals(to.getPath());
+            if (player && !watch) post(() -> host.command(Pane.this, "leave", path(to)));
+            // A video YouTube opened by itself, such as autoplay or a link in a
+            // description, still goes to the player.
+            if (!player && watch) post(() -> {
+                evaluateJavascript("document.querySelectorAll('video').forEach(v=>v.pause())", null);
+                if (canGoBack()) goBack(); else loadUrl(site.url(null));
+                host.command(Pane.this, "watch", path(to));
+            });
         }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) host.failed(Pane.this, error.getDescription().toString());
