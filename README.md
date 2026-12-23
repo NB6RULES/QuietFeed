@@ -21,6 +21,8 @@ The unsigned [QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/late
 - Home shows the app you open most in a banner. Each open counts for half as much after a week.
 - Inside an app, one menu holds your other apps and the current app's filters. On iPhone, swipe in from the **right edge**, or turn on **Settings → Show menu button**. On Android, tap or pull the sleepy face at the edge.
 - Go back with a swipe from the left edge on iPhone, or the system back gesture on Android. Pull down to refresh. Tap the current app's icon in the menu to return to its first page.
+- Videos and songs keep playing with the screen off. On Android, leaving Quiet Feed during a YouTube video opens picture in picture, with play and pause on the lock screen. On iPhone, tap the picture in picture button on the video first.
+- YouTube Music is included, with ads blocked and Samples hidden. Songs keep playing while you browse other apps in Quiet Feed. Saving songs for offline isn't possible here, because YouTube only allows it in its own app with Premium.
 - Go back from a YouTube video and it keeps playing in a small window, over any page in Quiet Feed. It stops when you leave the app.
 - Shorts, Reels, TikTok's For You, X's Explore and Reddit's Popular are hidden by default. A shared Short opens in the normal player.
 - **Block "Open app"** hides buttons and pop-ups that push the official app, and stops links from jumping to it. It matches English labels.

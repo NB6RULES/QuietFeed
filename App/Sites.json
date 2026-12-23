@@ -124,6 +124,76 @@
     ]
   },
   {
+    "id": "ytmusic",
+    "name": "YouTube Music",
+    "short": "Music",
+    "domain": "music.youtube.com",
+    "icon": "music.youtube.com",
+    "colors": [
+      "FF0033",
+      "B3002A"
+    ],
+    "links": [
+      [
+        "Library",
+        "/library"
+      ],
+      [
+        "Explore",
+        "/explore"
+      ]
+    ],
+    "groups": [
+      {
+        "name": "Ads and nags",
+        "items": [
+          {
+            "id": "ads",
+            "label": "Block ads",
+            "on": true,
+            "css": "ytmusic-statement-banner-renderer,ytmusic-display-ad-renderer,.ytp-ad-overlay-container,.ytp-ad-image-overlay",
+            "note": "Block known ad networks and hide promotions"
+          },
+          {
+            "id": "skip",
+            "label": "Skip audio ads",
+            "on": true,
+            "css": "",
+            "note": "Only when YouTube Music offers a Skip button"
+          },
+          {
+            "id": "app",
+            "label": "Block “Open app”",
+            "on": true,
+            "css": "ytmusic-mealbar-promo-renderer,a[href*=\"id1017492454\"],a[href*=\"id=com.google.android.apps.youtube.music\"],a[href^=\"intent:\"]",
+            "note": "Hide buttons and pop-ups that push the YouTube Music app"
+          }
+        ]
+      },
+      {
+        "name": "Feeds",
+        "items": [
+          {
+            "id": "samples",
+            "label": "Hide Samples",
+            "on": true,
+            "css": "a[href^=\"/samples\"],ytmusic-pivot-bar-item-renderer:has(a[href^=\"/samples\"]),ytmusic-guide-entry-renderer:has(a[href^=\"/samples\"])",
+            "path": "^\\/samples(?:\\/|$)",
+            "note": "Short music clips, like Shorts"
+          },
+          {
+            "id": "home",
+            "label": "Hide home feed",
+            "on": false,
+            "css": "ytmusic-browse-response ytmusic-section-list-renderer",
+            "path": "^\\/$",
+            "note": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "instagram",
     "name": "Instagram",
     "domain": "www.instagram.com",

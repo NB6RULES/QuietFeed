@@ -10,10 +10,11 @@ const fixtures = {
   'm.facebook.com': '<div role="feed"><div role="article" id="cut"><a href="/reel/123">Play</a></div><div role="article" id="ad"><a aria-label="Sponsored">Shop</a></div><div role="article" id="post"><div data-ad-preview="message"><a role="link"><span>Sponsored</span></a></div></div></div>',
   'www.tiktok.com': '<a id="cut" href="/foryou">For You</a><article id="ad"><div data-e2e="video-ad-label">Ad</div></article>',
   'x.com': '<div id="cut" data-testid="trend">Explore</div><div data-testid="cellInnerDiv" id="ad"><div data-testid="placementTracking">Ad</div></div><article data-testid="tweet" id="post"><div data-testid="tweetText"><div dir="ltr"><span>Ad</span></div></div></article>',
+  'music.youtube.com': '<a id="cut" href="/samples">Samples</a><ytmusic-statement-banner-renderer id="ad">Ad</ytmusic-statement-banner-renderer>',
   'www.reddit.com': '<a id="cut" href="/r/popular">Popular</a><shreddit-ad-post id="ad">Ad</shreddit-ad-post>'
 };
-const blocked = ['','/reels/123/','/reel/123','/foryou','/explore','/r/popular/'];
-const keys = ['shorts','reels','reels','foryou','explore','popular'];
+const blocked = ['','/samples','/reels/123/','/reel/123','/foryou','/explore','/r/popular/'];
+const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
 (async () => {
   const engine = process.argv[2] === 'chromium' ? chromium : webkit;
   const browser = await engine.launch({executablePath:process.env.TEST_BROWSER});
@@ -65,7 +66,7 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
       await visible('#openapp',false);
       await visible('#pill',false);
       await visible('#tabShorts',index !== 0);
-      await visible('#tabReels',![1,2].includes(index));
+      await visible('#tabReels',![2,3].includes(index));
       for (const keep of ['#tabHome','#bar','#logo','#search','#title']) await visible(keep);
       await page.waitForFunction(()=>!document.getElementById('sheet'));
       assert.equal(await page.evaluate(()=>document.body.dataset.declined),'1');
@@ -139,7 +140,7 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
         await page.goto('https://accounts.google.com/');
         assert.equal(await page.locator('#quiet-feed-guard').count(),0);
       } else {
-        if (index === 1 || index === 2) {
+        if (index === 2 || index === 3) {
           await page.evaluate(()=>{
             const n=document.getElementById('ad').cloneNode(true);
             n.id='newPost';
@@ -149,7 +150,7 @@ const keys = ['shorts','reels','reels','foryou','explore','popular'];
           await visible('#newPost',false);
           await page.evaluate(()=>{document.getElementById('newPost').textContent='A new organic post'});
           await visible('#newPost');
-          await go(index === 1 ? '/direct/inbox/' : '/messages/');
+          await go(index === 2 ? '/direct/inbox/' : '/messages/');
           await visible('#cut');
         }
         await go(blocked[index]);

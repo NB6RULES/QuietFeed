@@ -30,7 +30,9 @@
     div{position:fixed;inset:0;z-index:2147483647;background:#f5f3fb;color:#1d1638;
       padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;
       text-align:center;font:16px/1.4 -apple-system,system-ui,sans-serif}
-    div[hidden],span[hidden]{display:none!important}
+    div[hidden],span[hidden],button[hidden]{display:none!important}
+    button.pip{position:fixed;right:8px;z-index:2147483646;width:44px;height:44px;padding:10px;border:0;border-radius:22px;background:rgba(0,0,0,.55)}
+    button.pip svg{display:block;width:24px;height:24px}
     span{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;
       background:#17151c;color:#fff;padding:10px 16px;border-radius:8px;font:600 15px/1.2 -apple-system,system-ui,sans-serif}
     h1{font-size:26px;letter-spacing:-.8px;margin:0}
@@ -53,11 +55,39 @@
     guardStyles.replaceSync(skin.textContent);
     shadow.adoptedStyleSheets = [guardStyles];
   } else { shadow.append(skin); }
+  // iPhone only: a picture in picture button over the full player. It has to be
+  // in the page, because iOS only starts it after a tap there.
+  const pip = document.createElement('button');
+  pip.className = 'pip';
+  pip.hidden = true;
+  pip.setAttribute('aria-label','Picture in picture');
+  {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    for (const [x,y,w,h,fill] of [[3,5,18,14,'none'],[12,11,7,6,'#fff']]) {
+      const r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      for (const [k,v] of Object.entries({x,y,width:w,height:h,rx:1.5,fill,stroke:'#fff','stroke-width':2})) r.setAttribute(k,v);
+      svg.append(r);
+    }
+    pip.append(svg);
+  }
+  const canPip = typeof HTMLVideoElement !== 'undefined' && typeof HTMLVideoElement.prototype.webkitSetPresentationMode === 'function';
+  pip.addEventListener('click',() => {
+    const v = document.querySelector('#movie_player video,video');
+    if (!v?.webkitSupportsPresentationMode?.('picture-in-picture')) return;
+    v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+  });
+  function placePip() {
+    const box = canPip && current === 'youtube' && site.role === 'player' && !mini && !parked &&
+      document.querySelector('#player-container-id,.player-container,#movie_player')?.getBoundingClientRect();
+    pip.hidden = !(box && box.height > 80 && document.querySelector('video'));
+    if (!pip.hidden) pip.style.top = Math.max(0,box.top) + 8 + 'px';
+  }
   const note = document.createElement('span');
   note.className = 'note';
   note.hidden = true;
   note.setAttribute('role','status');
-  shadow.append(guard,note);
+  shadow.append(guard,note,pip);
   document.documentElement.append(style,host);
   host.id = 'quiet-feed-guard';
   const marker = 'data-quietfeed-hide';
@@ -116,7 +146,7 @@
     else { el.removeAttribute(nagMarker); nags.delete(el); }
   }
   // Menus often carry no link to match, so find the Shorts or Reels tab by name.
-  const feedTab = {youtube:['shorts',/^shorts$/i],instagram:['reels',/^reels$/i],facebook:['reels',/^reels$/i]}[current];
+  const feedTab = {youtube:['shorts',/^shorts$/i],ytmusic:['samples',/^samples$/i],instagram:['reels',/^reels$/i],facebook:['reels',/^reels$/i]}[current];
   function inspectTabs() {
     if (!feedTab || !prefs[current][feedTab[0]] || parked) return;
     for (const el of document.querySelectorAll('ytm-pivot-bar-item-renderer,[role="tab"],nav a,nav button,[role="navigation"] a,[class*="pivot-bar-item"]')) {
@@ -149,6 +179,7 @@
       setHidden(outer,true);
     }
   }
+  let mini = false;
   const pending = new Set();
   let lastRoute = '';
   let parked = false;
@@ -186,7 +217,8 @@
         if (!v.paused && (parked || v.closest('['+marker+']') || (p.ads && v.closest('ytd-ad-slot-renderer,ytm-ad-slot-renderer,shreddit-ad-post,[data-testid="placementTracking"]')))) v.pause();
       }
     }
-    if (current !== 'youtube' || parked) return;
+    placePip();
+    if (!['youtube','ytmusic'].includes(current) || parked) return;
     if (p.skip) {
       // Some ads have no Skip button. Move those to their end.
       for (const v of document.querySelectorAll('.ad-showing video,.ad-interrupting video')) {
@@ -315,11 +347,11 @@
     e.stopImmediatePropagation();
     location.href = 'quietfeed://' + (watch ? 'watch' : 'browse') + to.pathname + to.search;
   },true);
-  let mini = false;
   /** Leaves only the video showing, and says where it is. */
   globalThis.quietFeedMini = on => {
     mini = on;
     apply();
+    placePip();
     if (on) scrollTo(0,0);
     const box = [...document.querySelectorAll('#player-container-id,.player-container,#movie_player,video')].map(e => e.getBoundingClientRect()).find(r => r.width > innerWidth * .9 && r.height > 80);
     return box ? box.top + ',' + Math.min(box.height,box.width * 9 / 16) : '0,' + innerWidth * 9 / 16;

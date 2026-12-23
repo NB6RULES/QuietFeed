@@ -44,5 +44,6 @@ snap 4-home 5
 snap 4b-settings 5 -settings YES
 xcrun simctl ui "$device" appearance dark
 snap 5-dark 5
+snap 6b-music 22 -open ytmusic
 snap 6-reddit 20 -open reddit
 for f in shots/*.png; do sips -Z 1100 "$f" >/dev/null; done
