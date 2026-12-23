@@ -223,6 +223,7 @@
       message.textContent = 'You turned this off. Open the Quiet Feed menu if you want it back.';
       css.push('html,body{overflow:hidden!important}body{visibility:hidden!important}');
     }
+    if (site.role === 'player' && !mini) css.push('ytm-home-logo{visibility:hidden!important}');
     if (mini) css.push('ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer{display:none!important}html,body{overflow:hidden!important}ytm-app,#app{padding-top:0!important}#player-container-id,.player-container{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:56.25vw!important;z-index:2147483000!important;transform:none!important}');
     if (sheet) sheet.replaceSync(css.join('\n'));
     else style.textContent = css.join('\n');

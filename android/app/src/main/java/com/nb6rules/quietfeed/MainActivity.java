@@ -54,7 +54,7 @@ public final class MainActivity extends Activity implements Pane.Host {
     private View failure, movie;
     private Pane pane, player;
     private FrameLayout stage;
-    private View playerControls;
+    private View playerControls, shrinkButton;
     private ImageView playButton;
     private boolean small;
     private Dialog sheet;
@@ -309,6 +309,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         controls.addView(Ui.tap(ui.icon(R.drawable.close, 0xFFFFFFFF, 10), "Close the video", this::closePlayer),
             new FrameLayout.LayoutParams(ui.dp(46), ui.dp(46), Gravity.TOP | Gravity.END));
         root.addView(stage, new FrameLayout.LayoutParams(MATCH, MATCH));
+        shrinkButton = Ui.tap(ui.icon(R.drawable.expand_more, 0xFF000000, 12), "Make the video small", this::shrink);
     }
     private void playing(boolean on) {
         playButton.setImageResource(on ? R.drawable.pause : R.drawable.play);
@@ -323,6 +324,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             player = new Pane(this, youtube, store, this, true);
             stage.addView(player, new FrameLayout.LayoutParams(MATCH, MATCH));
             stage.addView(playerControls, new FrameLayout.LayoutParams(MATCH, MATCH));
+            stage.addView(shrinkButton, new FrameLayout.LayoutParams(ui.dp(52), ui.dp(48), Gravity.TOP | Gravity.START));
         }
         player.loadUrl(youtube.url(path));
         playing(true);
@@ -342,6 +344,8 @@ public final class MainActivity extends Activity implements Pane.Host {
         stage.setElevation(0);
         stage.setBackgroundColor(ui.backdrop);
         playerControls.setVisibility(View.GONE);
+        ((ImageView) shrinkButton).setImageTintList(android.content.res.ColorStateList.valueOf(ui.text));
+        shrinkButton.setVisibility(View.VISIBLE);
         stage.setVisibility(View.VISIBLE);
         player.sample();
     }
@@ -379,6 +383,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             stage.setClipToOutline(true);
             stage.setElevation(ui.dp(8));
             playerControls.setVisibility(View.VISIBLE);
+            shrinkButton.setVisibility(View.GONE);
             if (pane != null) pane.sample(); else edges(ui.backdrop, ui.backdrop);
         });
     }
@@ -547,28 +552,46 @@ public final class MainActivity extends Activity implements Pane.Host {
         Dialog mine = sheet;
         if (inside) {
             LinearLayout apps = ui.box(false);
-            ImageView house = ui.icon(R.drawable.home, ui.text, 4);
-            apps.addView(spot(house, "Home", false, () -> { mine.dismiss(); goHome(); }), ui.share(WRAP));
+            apps.setGravity(Gravity.TOP);
+            apps.addView(spot(ui.icon(R.drawable.home, ui.text, 4), "Home", false, () -> { mine.dismiss(); goHome(); }), ui.share(WRAP));
             for (Site other : sites) {
-                apps.addView(spot(logo(other, 36, 8), other.name, other == site, () -> {
+                apps.addView(spot(logo(other, 34, 7), other.name, other == site, () -> {
                     mine.dismiss();
                     open(other, other == site ? "/" : null);
                 }), ui.share(WRAP));
             }
-            body.addView(apps, Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(22)));
+            body.addView(apps, Ui.margins(ui.size(MATCH, WRAP), 0, 0, 0, ui.dp(26)));
         }
-        LinearLayout head = ui.box(false);
-        head.addView(ui.loud(site.name, 34), ui.share(WRAP));
+        // The name gets quieter as you switch things off, like the website.
+        TextView name = ui.label(site.name, 54, true, ui.text);
+        name.setTypeface(getResources().getFont(R.font.archivo_variable));
+        name.setLetterSpacing(-.025f);
+        name.setMaxLines(1);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setAutoSizeTextTypeUniformWithConfiguration(28, 54, 2, android.util.TypedValue.COMPLEX_UNIT_SP);
+        body.addView(name, ui.size(MATCH, 68));
+        LinearLayout count = ui.box(false);
+        TextView left = ui.label("", 17, false, ui.quiet);
+        TextView all = ui.link("");
+        count.addView(left, ui.share(WRAP));
         LinearLayout tiles = ui.box(true);
-        TextView reset = ui.link("Reset");
-        head.addView(Ui.tap(reset, "Reset " + site.name + " filters", () -> {
-            store.reset(site);
-            drawTiles(tiles, site);
+        Runnable changed = () -> {
+            int off = store.count(site), total = site.rules.size();
+            float quiet = off / (float) Math.max(total, 1);
+            name.setFontVariationSettings(String.format(java.util.Locale.ROOT, "'wght' %d, 'wdth' %d", Math.round(860 - 460 * quiet), Math.round(114 - 14 * quiet)));
+            left.setText(off == total ? "All quiet" : (total - off) + " still showing");
+            all.setText(off == total ? "Reset" : "Switch all off");
+        };
+        count.addView(Ui.tap(all, null, () -> {
+            if (store.count(site) == site.rules.size()) store.reset(site); else store.setAll(site, true);
+            drawTiles(tiles, site, changed);
+            changed.run();
             configureAll();
         }), ui.size(WRAP, 48));
-        body.addView(head);
+        body.addView(count);
         body.addView(tiles);
-        drawTiles(tiles, site);
+        drawTiles(tiles, site, changed);
+        changed.run();
         mine.setOnDismissListener(d -> {
             if (home.getVisibility() == View.VISIBLE) drawHome();
             // Network rules only take effect on a fresh load.
@@ -577,21 +600,33 @@ public final class MainActivity extends Activity implements Pane.Host {
     }
 
     private View spot(ImageView icon, String name, boolean selected, Runnable action) {
-        FrameLayout spot = new FrameLayout(this);
-        spot.addView(icon, new FrameLayout.LayoutParams(ui.dp(36), ui.dp(36), Gravity.CENTER_HORIZONTAL | Gravity.TOP));
-        if (selected) {
-            View bar = new View(this);
-            bar.setBackgroundColor(ui.text);
-            spot.addView(bar, new FrameLayout.LayoutParams(ui.dp(36), ui.dp(3), Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
-            spot.setSelected(true);
-        }
-        spot.setMinimumHeight(ui.dp(48));
+        LinearLayout spot = ui.box(true);
+        spot.setGravity(Gravity.CENTER_HORIZONTAL);
+        spot.addView(icon, ui.size(34, 34));
+        TextView label = ui.label(name, 11, selected, selected ? ui.text : ui.quiet);
+        label.setMaxLines(1);
+        label.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        label.setGravity(Gravity.CENTER);
+        spot.addView(label, Ui.margins(ui.size(MATCH, 16), 0, ui.dp(6), 0, ui.dp(5)));
+        View bar = new View(this);
+        bar.setBackgroundColor(selected ? ui.text : 0);
+        spot.addView(bar, ui.size(MATCH, 3));
+        spot.setSelected(selected);
+        spot.setPadding(ui.dp(1), 0, ui.dp(1), 0);
         return Ui.tap(spot, name, action);
     }
 
-    private void drawTiles(LinearLayout list, Site site) {
+    private void drawTiles(LinearLayout list, Site site, Runnable changed) {
         list.removeAllViews();
+        String group = null;
         for (Site.Rule rule : site.rules) {
+            if (!rule.group().equals(group)) {
+                if (group != null) list.addView(ui.line());
+                group = rule.group();
+                TextView head = ui.label(group, 15, true, ui.quiet);
+                head.setPadding(0, ui.dp(22), 0, ui.dp(6));
+                list.addView(head);
+            }
             list.addView(ui.line());
             android.widget.Switch row = new android.widget.Switch(this);
             row.setText(rule.label());
@@ -617,6 +652,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             row.setOnCheckedChangeListener((view, on) -> {
                 if (on != store.on(site, rule)) store.toggle(site, rule);
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                changed.run();
                 configureAll();
             });
             if (!rule.note().isEmpty()) row.setTooltipText(rule.note());

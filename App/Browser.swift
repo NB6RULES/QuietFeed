@@ -46,8 +46,15 @@ import WebKit
                     guard let self else { return }
                     self.address = view.url?.host ?? ""
                     // Search, for example, belongs in the feed view.
-                    if self.role == "player", let url = view.url, url.path != "/watch", self.site.owns(host:self.address) {
-                        Self.command?(self,"leave",url.path + (url.query.map { "?" + $0 } ?? ""))
+                    guard let url = view.url, self.address == self.site.domain else { return }
+                    let path = url.path + (url.query.map { "?" + $0 } ?? "")
+                    if self.role == "player", url.path != "/watch" { Self.command?(self,"leave",path) }
+                    // A video YouTube opened by itself, such as autoplay or a link
+                    // in a description, still goes to the player.
+                    if self.role == "browse", url.path == "/watch" {
+                        view.pauseAllMediaPlayback(completionHandler:nil)
+                        if view.canGoBack { view.goBack() } else { view.load(URLRequest(url:self.site.url())) }
+                        Self.command?(self,"watch",path)
                     }
                 }
             },
@@ -172,20 +179,28 @@ struct Page: UIViewRepresentable {
     let web: WKWebView
     let onGesture: (SiteGesture) -> Void
 
-    @MainActor final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onGesture: (SiteGesture) -> Void
         var edges: [UIScreenEdgePanGestureRecognizer] = []
+        private var fired = false
 
         init(onGesture: @escaping (SiteGesture) -> Void) { self.onGesture = onGesture }
 
+        // Acts as soon as the swipe is far enough, instead of waiting for the
+        // finger to lift, so a video or a scroll can't swallow it.
         @objc func swipe(_ recognizer: UIScreenEdgePanGestureRecognizer) {
-            guard recognizer.state == .ended, let web = recognizer.view as? WKWebView else { return }
+            guard let web = recognizer.view as? WKWebView else { return }
+            if recognizer.state == .began { fired = false }
+            guard !fired, [.changed,.ended].contains(recognizer.state) else { return }
             let delta = recognizer.translation(in: web)
-            if let action = SiteGesture.action(fromRight: recognizer.edges == .right,
-                                               dx: delta.x, dy: delta.y, canGoBack: web.canGoBack) {
+            let speed = recognizer.state == .ended ? recognizer.velocity(in: web).x : 0
+            if let action = SiteGesture.action(fromRight: recognizer.edges == .right, dx: delta.x, dy: delta.y,
+                                               canGoBack: web.canGoBack, speed: speed) {
+                fired = true
                 onGesture(action)
             }
         }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(onGesture: onGesture) }
@@ -194,6 +209,7 @@ struct Page: UIViewRepresentable {
         for edge in [UIRectEdge.left, .right] {
             let pan = UIScreenEdgePanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipe(_:)))
             pan.edges = edge
+            pan.delegate = context.coordinator
             web.addGestureRecognizer(pan)
             web.scrollView.panGestureRecognizer.require(toFail: pan)
             context.coordinator.edges.append(pan)

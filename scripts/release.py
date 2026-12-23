@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = "NB6RULES/QuietFeed"
 BASE = f"https://github.com/{REPO}/releases"
 ID = "com.nb6rules.quietfeed"
-FONTS = [f"Archivo-{name}.ttf" for name in ("Regular", "SemiBold", "Loud")]
+FONTS = [f"Archivo-{name}.ttf" for name in ("Regular", "SemiBold", "Loud", "Variable")]
 ICON = f"https://raw.githubusercontent.com/{REPO}/main/App/Assets.xcassets/AppIcon.appiconset/Icon.png"
 
 

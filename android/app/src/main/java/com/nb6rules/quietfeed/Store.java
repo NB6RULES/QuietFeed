@@ -21,6 +21,11 @@ final class Store {
     void toggle(Site site, Site.Rule rule) {
         prefs.edit().putBoolean(site.id + "." + rule.id(), !on(site, rule)).apply();
     }
+    void setAll(Site site, boolean on) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (Site.Rule rule : site.rules) edit.putBoolean(site.id + "." + rule.id(), on);
+        edit.apply();
+    }
     void reset(Site site) {
         SharedPreferences.Editor edit = prefs.edit();
         for (Site.Rule rule : site.rules) edit.remove(site.id + "." + rule.id());

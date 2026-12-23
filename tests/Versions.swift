@@ -8,6 +8,8 @@ import Foundation
         precondition(SiteGesture.action(fromRight:true,dx:-50,dy:130,canGoBack:true) == nil)
         precondition(SiteGesture.action(fromRight:false,dx:24,dy:1,canGoBack:false) == nil)
         precondition(SiteGesture.action(fromRight:true,dx:50,dy:0,canGoBack:true) == nil)
+        precondition(SiteGesture.action(fromRight:false,dx:20,dy:4,canGoBack:true,speed:900) == .back)
+        precondition(SiteGesture.action(fromRight:false,dx:20,dy:4,canGoBack:true,speed:100) == nil)
         precondition(Catalog.newer("1.10.0",than:"1.9.9"))
         precondition(Catalog.newer("2.0.0",than:"1.99.99"))
         precondition(!Catalog.newer("1.0.0",than:"1.0.0"))
