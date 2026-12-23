@@ -309,7 +309,11 @@ public final class MainActivity extends Activity implements Pane.Host {
         controls.addView(Ui.tap(ui.icon(R.drawable.close, 0xFFFFFFFF, 10), "Close the video", this::closePlayer),
             new FrameLayout.LayoutParams(ui.dp(46), ui.dp(46), Gravity.TOP | Gravity.END));
         root.addView(stage, new FrameLayout.LayoutParams(MATCH, MATCH));
-        shrinkButton = Ui.tap(ui.icon(R.drawable.expand_more, 0xFF000000, 12), "Make the video small", this::shrink);
+        ImageView chevron = ui.icon(R.drawable.expand_more, 0xFFFFFFFF, 6);
+        chevron.setBackground(ui.shape(17, 0x8C000000));
+        FrameLayout hit = new FrameLayout(this);
+        hit.addView(chevron, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
+        shrinkButton = Ui.tap(hit, "Make the video small", this::shrink);
     }
     private void playing(boolean on) {
         playButton.setImageResource(on ? R.drawable.pause : R.drawable.play);
@@ -344,7 +348,6 @@ public final class MainActivity extends Activity implements Pane.Host {
         stage.setElevation(0);
         stage.setBackgroundColor(ui.backdrop);
         playerControls.setVisibility(View.GONE);
-        ((ImageView) shrinkButton).setImageTintList(android.content.res.ColorStateList.valueOf(ui.text));
         shrinkButton.setVisibility(View.VISIBLE);
         stage.setVisibility(View.VISIBLE);
         player.sample();

@@ -150,7 +150,8 @@ struct PlayerView: View {
                 .overlay(alignment:.topLeading) {
                     if !small {
                         Button { player.shrink() } label: {
-                            Image(systemName:"chevron.down").font(.system(size:18,weight:.bold)).foregroundColor(.words)
+                            Image(systemName:"chevron.down").font(.system(size:17,weight:.bold)).foregroundColor(.white)
+                                .frame(width:34,height:34).background(Color.black.opacity(0.55),in:Circle())
                                 .frame(width:52,height:48).contentShape(Rectangle())
                         }.accessibilityLabel("Make the video small")
                     }
