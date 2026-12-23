@@ -30,7 +30,9 @@
     div{position:fixed;inset:0;z-index:2147483647;background:#f5f3fb;color:#1d1638;
       padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;
       text-align:center;font:16px/1.4 -apple-system,system-ui,sans-serif}
-    div[hidden]{display:none!important}
+    div[hidden],span[hidden]{display:none!important}
+    span{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;
+      background:#17151c;color:#fff;padding:10px 16px;border-radius:8px;font:600 15px/1.2 -apple-system,system-ui,sans-serif}
     h1{font-size:26px;letter-spacing:-.8px;margin:0}
     p{max-width:300px;margin:10px 0 24px}
     a{display:block;text-decoration:none;background:white;color:#1d1638;
@@ -51,7 +53,11 @@
     guardStyles.replaceSync(skin.textContent);
     shadow.adoptedStyleSheets = [guardStyles];
   } else { shadow.append(skin); }
-  shadow.append(guard);
+  const note = document.createElement('span');
+  note.className = 'note';
+  note.hidden = true;
+  note.setAttribute('role','status');
+  shadow.append(guard,note);
   document.documentElement.append(style,host);
   host.id = 'quiet-feed-guard';
   const marker = 'data-quietfeed-hide';
@@ -148,7 +154,32 @@
   let parked = false;
   const skipped = new WeakMap();
   const autoButtons = new WeakSet();
+  // The app looks up sponsor segments for the open video and leaves them in
+  // globalThis.qfSeg. Each one is skipped once. Going back into it is allowed.
+  const sponsorDone = new Set();
+  let sponsorVideo = '', noteTimer = 0;
+  function skipSponsors() {
+    if (current !== 'youtube' || parked || !prefs[current].sponsor) return;
+    const id = new URLSearchParams(location.search).get('v');
+    const list = id && globalThis.qfSeg?.[id];
+    if (!list?.length) return;
+    if (id !== sponsorVideo) { sponsorVideo = id; sponsorDone.clear(); }
+    if (document.querySelector('.ad-showing,.ad-interrupting')) return;
+    const v = document.querySelector('#movie_player video,.html5-main-video,video');
+    if (!v) return;
+    for (const [start,end] of list) {
+      const key = start + '-' + end;
+      if (sponsorDone.has(key) || v.currentTime < start || v.currentTime >= end - .5) continue;
+      sponsorDone.add(key);
+      v.currentTime = end;
+      note.textContent = 'Skipped sponsor';
+      note.hidden = false;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => { note.hidden = true; },2200);
+    }
+  }
   function inspectPlayback() {
+    skipSponsors();
     const p = prefs[current];
     if (parked || marked.size || p.reels || p.ads) {
       for (const v of document.querySelectorAll('video')) {
@@ -307,6 +338,7 @@
   apply();
   observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['href','aria-label','aria-checked','aria-pressed','disabled','aria-disabled'],characterData:!!feedScopes[current]});
   for (const event of ['popstate','pageshow','yt-navigate-finish']) window.addEventListener(event,schedule,true);
+  document.addEventListener('timeupdate',skipSponsors,true);
   document.addEventListener('play',e => {
     if (parked && e.target instanceof HTMLMediaElement) e.target.pause();
     else schedule();

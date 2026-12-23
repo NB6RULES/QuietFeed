@@ -1,0 +1,1 @@
+Quiet Feed now skips sponsored parts inside YouTube videos, using SponsorBlock, where viewers mark them. A short note shows when it skips. Turn it off with Skip sponsor segments in the YouTube menu.

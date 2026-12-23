@@ -25,7 +25,7 @@ The unsigned [QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/late
 - Shorts, Reels, TikTok's For You, X's Explore and Reddit's Popular are hidden by default. A shared Short opens in the normal player.
 - **Block "Open app"** hides buttons and pop-ups that push the official app, and stops links from jumping to it. It matches English labels.
 
-Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. The app sends no analytics. Once a month it asks Google's icon service for the six site icons, without cookies.
+Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. The app sends no analytics. Once a month it asks Google's icon service for the six site icons, without cookies. With **Skip sponsor segments** on, each YouTube video you open is looked up on [SponsorBlock](https://sponsor.ajay.app). Only the first 4 characters of a hash of the video's ID are sent, which match many videos.
 
 ## How many people use it
 
