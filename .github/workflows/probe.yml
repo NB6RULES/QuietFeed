@@ -1,0 +1,14 @@
+name: TEMP probe
+on:
+  push:
+    branches: [probe-ytm]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium webkit
+          node probe.cjs
