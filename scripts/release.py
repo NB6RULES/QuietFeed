@@ -43,7 +43,8 @@ def catalog(ipa, version, history, build):
         assert info['CFBundleShortVersionString'] == version
         assert info['CFBundleVersion'] == build
         assert info['CFBundleSupportedPlatforms'] == ['iPhoneOS']
-        for name in ['QuietFeed', 'Filters.js', 'Sites.json', 'AdRules.json', 'Assets.car', 'PrivacyInfo.xcprivacy', *FONTS]:
+        assert 'audio' in info.get('UIBackgroundModes', []), 'background audio'
+        for name in ['QuietFeed', 'Awake.js', 'Filters.js', 'Sites.json', 'AdRules.json', 'Assets.car', 'PrivacyInfo.xcprivacy', *FONTS]:
             assert package.getinfo(prefix + name).file_size > 0, name
         for name in ['Sites.json','AdRules.json']:
             assert json.loads(package.read(prefix + name)) == json.loads((ROOT / 'App' / name).read_text())

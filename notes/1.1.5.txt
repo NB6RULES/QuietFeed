@@ -1,0 +1,1 @@
+Videos and songs keep playing with the screen off. On Android, leaving Quiet Feed while a YouTube video plays opens picture in picture, and the lock screen has play and pause. On iPhone, tap the new picture in picture button on a video before you leave. YouTube Music is now in Quiet Feed, with ads blocked and Samples hidden.

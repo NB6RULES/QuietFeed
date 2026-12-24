@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import AVFoundation
 
 /// The website's look: ink on white, one typeface, colour only from the logos.
 extension Color {
@@ -52,6 +53,10 @@ struct QuietFeedApp: App {
     @StateObject private var logos = Logos()
     @Environment(\.scenePhase) private var phase
 
+    // Media keeps playing with the screen locked. Set without starting, so
+    // opening Quiet Feed doesn't stop music from other apps.
+    init() { try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback) }
+
     var body: some Scene {
         WindowGroup {
             Root()
@@ -79,6 +84,7 @@ struct Root: View {
     @EnvironmentObject private var choices: Choices
     @StateObject private var player = Player()
     @State private var route: [Route] = []
+    @Environment(\.scenePhase) private var phase
 
     private var youtube: [String:Bool] { choices.settings(for:Site.find("youtube")!) }
 
@@ -99,6 +105,7 @@ struct Root: View {
             }
         }
         .onChange(of:youtube) { player.browser?.configure($0) }
+        .onChange(of:phase) { if $0 == .inactive { player.floatAway() } }
         .onAppear {
             Browser.command = { browser,kind,path in
                 switch kind {
@@ -449,7 +456,7 @@ struct Controls: View {
         HStack(alignment:.top,spacing:0) {
             spot("Home",selected:false) { go?(nil,nil) } icon: { Image(systemName:"house.fill").font(.system(size:22)).frame(width:34,height:34) }
             ForEach(Site.all) { other in
-                spot(other.name,selected:other.id == site.id) { go?(other,nil) } icon: { Logo(site:other,size:34) }
+                spot(other.label,selected:other.id == site.id) { go?(other,nil) } icon: { Logo(site:other,size:34) }
             }
         }
     }
@@ -500,7 +507,7 @@ struct Reader: View {
                 Label(browser.address, systemImage:"lock.fill")
                     .font(.caption).padding(6).frame(maxWidth:.infinity).background(.thinMaterial)
             }
-            Page(web:browser.web, onGesture:handle)
+            Page(web:browser.web, onGesture:handle, keepsPlaying:browser.site.id == "ytmusic")
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .overlay {
                     if let failure = browser.failure {

@@ -53,6 +53,9 @@ struct Site: Codable, Identifiable {
         let path: String?
     }
     let id, name, domain: String
+    /// A shorter name for tight spaces.
+    let short: String?
+    var label: String { short ?? name }
     /// Host whose icon represents the site.
     let icon: String
     let colors: [String]
@@ -65,6 +68,7 @@ struct Site: Codable, Identifiable {
     var symbol: String {
         switch id {
         case "youtube": return "play.rectangle.fill"
+        case "ytmusic": return "music.note.list"
         case "instagram": return "camera.fill"
         case "facebook": return "person.2.fill"
         case "tiktok": return "music.note"

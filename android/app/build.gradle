@@ -32,7 +32,7 @@ android {
 
 // Both apps read the same site list, filters and ad rules.
 def shared = tasks.register('shared', Copy) {
-    from('../../App') { include 'Filters.js', 'Sites.json', 'AdRules.json' }
+    from('../../App') { include 'Awake.js', 'Filters.js', 'Sites.json', 'AdRules.json' }
     into layout.buildDirectory.dir('shared')
 }
 tasks.named('preBuild') { dependsOn shared }

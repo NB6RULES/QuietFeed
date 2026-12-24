@@ -95,6 +95,9 @@ import CryptoKit
         let config = String(decoding:try! JSONEncoder().encode(values), as:UTF8.self)
         let code = "void " + script + "(" + model + "," + config + ");"
         controller.removeAllUserScripts()
+        if site.root == "youtube.com", let awake = try? String(contentsOf:Bundle.main.url(forResource:"Awake",withExtension:"js")!,encoding:.utf8) {
+            controller.addUserScript(WKUserScript(source:awake,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
+        }
         controller.addUserScript(WKUserScript(source:code,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
         if web.url != nil {
             web.evaluateJavaScript("globalThis.quietFeedApply?.(" + config + ")", in:nil, in:.defaultClient, completionHandler:nil)
@@ -197,7 +200,8 @@ import CryptoKit
         }
         let browser = Browser(site:site,startURL:site.url(path ?? "/"))
         open.append(browser)
-        if open.count > 3 { open.removeFirst() }
+        // YouTube Music stays loaded, so a song keeps playing while you browse.
+        if open.count > 3, let index = open.firstIndex(where:{ $0.site.id != "ytmusic" }) { open.remove(at:index) }
         return browser
     }
     func empty() { open = [] }
@@ -206,10 +210,13 @@ import CryptoKit
 struct Page: UIViewRepresentable {
     let web: WKWebView
     let onGesture: (SiteGesture) -> Void
+    /// Leaves media playing when the page goes off screen.
+    var keepsPlaying = false
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onGesture: (SiteGesture) -> Void
         var edges: [UIScreenEdgePanGestureRecognizer] = []
+        var keepsPlaying = false
         private var fired = false
 
         init(onGesture: @escaping (SiteGesture) -> Void) { self.onGesture = onGesture }
@@ -247,11 +254,12 @@ struct Page: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onGesture = onGesture
+        context.coordinator.keepsPlaying = keepsPlaying
     }
 
     static func dismantleUIView(_ view:WKWebView,coordinator:Coordinator) {
         for pan in coordinator.edges { view.removeGestureRecognizer(pan) }
-        view.pauseAllMediaPlayback(completionHandler:nil)
+        if !coordinator.keepsPlaying { view.pauseAllMediaPlayback(completionHandler:nil) }
     }
 }
 
@@ -297,6 +305,10 @@ struct Page: UIViewRepresentable {
             self.height = parts.count == 2 ? parts[1] : browser.web.bounds.width * 9 / 16
             if let then { withAnimation(.easeInOut(duration:0.25)) { self.small = true }; then() }
         }
+    }
+    /// Floats the video over other apps when you leave Quiet Feed, where iOS allows it.
+    func floatAway() {
+        browser?.web.evaluateJavaScript("(()=>{const v=document.querySelector('#movie_player video,video');if(v&&!v.paused&&v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode('picture-in-picture'))v.webkitSetPresentationMode('picture-in-picture')})()",in:nil,in:.page,completionHandler:nil)
     }
     func toggle() {
         browser?.web.evaluateJavaScript("globalThis.quietFeedToggle?.()",in:nil,in:.defaultClient) { [weak self] result in

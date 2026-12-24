@@ -3,10 +3,15 @@
   <!-- The Update button installs new versions of Quiet Feed itself. -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+  <!-- A video or song keeps playing with the screen off, with controls on the lock screen. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <application android:label="Quiet Feed" android:icon="@mipmap/icon" android:theme="@style/App"
       android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
     <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+        android:supportsPictureInPicture="true"
         android:windowSoftInputMode="adjustResize"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
       <intent-filter>
@@ -15,5 +20,6 @@
       </intent-filter>
     </activity>
     <receiver android:name=".Updater$Result" android:exported="false"/>
+    <service android:name=".PlayService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
   </application>
 </manifest>

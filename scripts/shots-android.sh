@@ -15,6 +15,7 @@ snap 4-home 4
 adb shell input tap 960 170; sleep 2; adb exec-out screencap -p > shots/4b-settings.png
 adb shell cmd uimode night yes
 snap 5-dark 4
+snap 6b-music 26 --es open ytmusic
 snap 6-reddit 25 --es open reddit
 adb shell input keyevent 4; sleep 2; adb exec-out screencap -p > shots/7-back.png
 adb logcat -d -b crash > shots/crash.txt

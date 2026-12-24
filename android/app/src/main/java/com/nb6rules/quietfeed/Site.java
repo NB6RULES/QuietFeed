@@ -14,7 +14,7 @@ final class Site {
     record Rule(String id, String label, String note, boolean on, String group) {}
     record Link(String name, String path) {}
 
-    final String id, name, domain, iconHost, json;
+    final String id, name, label, domain, iconHost, json;
     final int[] colors = new int[2];
     final int icon;
     final List<Rule> rules = new ArrayList<>();
@@ -23,6 +23,7 @@ final class Site {
     private Site(JSONObject data) throws Exception {
         id = data.getString("id");
         name = data.getString("name");
+        label = data.optString("short", name);
         domain = data.getString("domain");
         iconHost = data.getString("icon");
         json = data.toString();
@@ -41,6 +42,7 @@ final class Site {
             links.add(new Link(shortcuts.getJSONArray(i).getString(0), shortcuts.getJSONArray(i).getString(1)));
         icon = switch (id) {
             case "youtube" -> R.drawable.site_youtube;
+            case "ytmusic" -> R.drawable.site_ytmusic;
             case "instagram" -> R.drawable.site_instagram;
             case "facebook" -> R.drawable.site_facebook;
             case "tiktok" -> R.drawable.site_tiktok;

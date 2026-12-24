@@ -47,7 +47,7 @@ final class Pane extends WebView {
     final Site site;
     private final Store store;
     private final Host host;
-    private final String filters, model;
+    private final String filters, model, awake;
     /** The YouTube view that keeps playing while you browse in the other one. */
     final boolean player;
     private ScriptHandler handler;
@@ -66,6 +66,7 @@ final class Pane extends WebView {
         String role = !site.id.equals("youtube") ? "" : player ? "\"role\":\"player\"," : "\"role\":\"browse\",";
         model = "{" + role + site.json.substring(1);
         filters = Site.asset(context, "Filters.js");
+        awake = site.root().equals("youtube.com") ? Site.asset(context, "Awake.js") + "\n" : "";
         if (ads == null) {
             ads = adPattern(context);
             // Requests from a site's background worker skip shouldInterceptRequest below.
@@ -98,7 +99,7 @@ final class Pane extends WebView {
         } catch (Exception error) { throw new IllegalStateException("AdRules.json", error); }
     }
 
-    private String script() { return "void " + filters + "(" + model + "," + applied + ");"; }
+    private String script() { return awake + "void " + filters + "(" + model + "," + applied + ");"; }
 
     /** Applies the saved filters to this page and every page after it. */
     void configure() {

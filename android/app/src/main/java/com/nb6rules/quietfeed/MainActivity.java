@@ -57,6 +57,14 @@ public final class MainActivity extends Activity implements Pane.Host {
     private View playerControls, shrinkButton;
     private ImageView playButton;
     private boolean small;
+    // The view whose video or song is playing, checked every couple of seconds.
+    private Pane audible;
+    private String audibleTitle = "";
+    private boolean inPip, pipWasSmall, pipJustEnded;
+    private final android.os.Handler ticks = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final String PLAYING = "(()=>{const m=[...document.querySelectorAll('video,audio')].find(m=>!m.paused&&!m.ended&&m.readyState>2);"
+        + "if(!m)return '';const t=navigator.mediaSession&&navigator.mediaSession.metadata;"
+        + "return (t&&t.title?t.title+(t.artist?' · '+t.artist:''):document.title.replace(/ - YouTube( Music)?$/,''))||'Playing'})()";
     private Dialog sheet;
     private WebChromeClient.CustomViewCallback movieDone;
     private ValueCallback<Uri[]> picked;
@@ -74,6 +82,14 @@ public final class MainActivity extends Activity implements Pane.Host {
         buildReader();
         buildPlayer();
         setContentView(root);
+        PlayService.remote = new PlayService.Remote() {
+            @Override public void toggle() { if (audible != null) audible.evaluateJavascript("globalThis.quietFeedToggle?.()", null); }
+            @Override public void stop() {
+                if (audible != null) audible.evaluateJavascript("document.querySelectorAll('video,audio').forEach(m=>m.pause())", null);
+                audible = null;
+            }
+        };
+        ticks.post(this::listen);
         edges(ui.backdrop, ui.backdrop);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int l, t, r, b;
@@ -267,11 +283,12 @@ public final class MainActivity extends Activity implements Pane.Host {
 
     private void open(Site site, String path) {
         store.opened(site);
+        askForNotifications(site);
         Pane next = panes.get(site.id);
         boolean fresh = next == null;
         if (fresh) { next = new Pane(this, site, store, this, false); panes.put(site.id, next); }
         if (pane != next) {
-            if (pane != null) { pane.onPause(); page.removeView(pane); }
+            if (pane != null) { if (pane != audible) pane.onPause(); page.removeView(pane); }
             pane = next;
             page.addView(pane, new FrameLayout.LayoutParams(MATCH, MATCH));
         }
@@ -282,8 +299,13 @@ public final class MainActivity extends Activity implements Pane.Host {
         pane.sample();
         if (fresh || path != null) pane.loadUrl(site.url(path));
         if (panes.size() > 3) {
-            String oldest = panes.keySet().iterator().next();
-            panes.remove(oldest).destroy();
+            // YouTube Music and whatever is playing stay loaded.
+            for (String id : panes.keySet()) {
+                Pane old = panes.get(id);
+                if (old == pane || old == audible || id.equals("ytmusic")) continue;
+                panes.remove(id).destroy();
+                break;
+            }
         }
         if (reader.getVisibility() != View.VISIBLE) {
             reader.setVisibility(View.VISIBLE);
@@ -293,6 +315,85 @@ public final class MainActivity extends Activity implements Pane.Host {
             reader.animate().alpha(1).scaleX(1).scaleY(1).setDuration(220).setInterpolator(new DecelerateInterpolator());
             home.setVisibility(View.INVISIBLE);
         }
+    }
+
+    // Playing in the background, in picture in picture and with the screen off
+
+    private void listen() {
+        java.util.List<Pane> all = new java.util.ArrayList<>(panes.values());
+        if (player != null) all.add(0, player);
+        String[] found = new String[all.size()];
+        int[] left = {all.size()};
+        if (all.isEmpty()) heard(null, "");
+        for (int i = 0; i < all.size(); i++) {
+            int index = i;
+            all.get(i).evaluateJavascript(PLAYING, value -> {
+                found[index] = value == null || value.equals("null") ? "" : value.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
+                if (--left[0] > 0) return;
+                for (int j = 0; j < found.length; j++) if (!found[j].isEmpty()) { heard(all.get(j), found[j]); return; }
+                heard(null, "");
+            });
+        }
+        ticks.postDelayed(this::listen, 2000);
+    }
+
+    private void heard(Pane now, String title) {
+        if (now == null && audible != null && !isChangingConfigurations() && !hasWindowFocus() && !inPip) {
+            // Paused from the lock screen or the song ended: keep the controls up.
+            return;
+        }
+        boolean changed = now != audible;
+        audible = now;
+        audibleTitle = title;
+        if (changed) pipSettings();
+    }
+
+    private android.app.PictureInPictureParams pipParams() {
+        android.app.PictureInPictureParams.Builder params = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(player != null && audible == player);
+        return params.build();
+    }
+    private void pipSettings() { try { setPictureInPictureParams(pipParams()); } catch (RuntimeException ignored) { } }
+
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < 31 && player != null && audible == player && !inPip) {
+            try { enterPictureInPictureMode(pipParams()); } catch (RuntimeException ignored) { }
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean on, Configuration config) {
+        super.onPictureInPictureModeChanged(on, config);
+        inPip = on;
+        if (on) {
+            pipWasSmall = small;
+            if (sheet != null) sheet.dismiss();
+            home.setVisibility(View.INVISIBLE);
+            reader.setVisibility(View.INVISIBLE);
+            if (player == null) return;
+            player.setScaleX(1);
+            player.setScaleY(1);
+            player.setTranslationY(0);
+            player.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
+            stage.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
+            stage.setElevation(0);
+            playerControls.setVisibility(View.GONE);
+            shrinkButton.setVisibility(View.GONE);
+            stage.setVisibility(View.VISIBLE);
+            // Only the video shows in the small window.
+            player.evaluateJavascript("globalThis.quietFeedMini?.(true)", null);
+        } else {
+            pipJustEnded = true;
+            if (pane != null) reader.setVisibility(View.VISIBLE); else home.setVisibility(View.VISIBLE);
+            if (pipWasSmall) shrink(); else expand();
+        }
+    }
+
+    private void askForNotifications(Site site) {
+        if (Build.VERSION.SDK_INT < 33 || !site.root().equals("youtube.com") || store.prefs.getBoolean("askedNotes", false)
+            || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        store.prefs.edit().putBoolean("askedNotes", true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
     }
 
     // The video that carries on in a corner while you browse
@@ -418,7 +519,7 @@ public final class MainActivity extends Activity implements Pane.Host {
     }
 
     private void goHome() {
-        if (pane != null) { pane.onPause(); page.removeView(pane); pane = null; }
+        if (pane != null) { if (pane != audible) pane.onPause(); page.removeView(pane); pane = null; }
         clearFailure();
         drawHome();
         edges(ui.backdrop, ui.backdrop);
@@ -558,7 +659,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             apps.setGravity(Gravity.TOP);
             apps.addView(spot(ui.icon(R.drawable.home, ui.text, 4), "Home", false, () -> { mine.dismiss(); goHome(); }), ui.share(WRAP));
             for (Site other : sites) {
-                apps.addView(spot(logo(other, 34, 7), other.name, other == site, () -> {
+                apps.addView(spot(logo(other, 34, 7), other.label, other == site, () -> {
                     mine.dismiss();
                     open(other, other == site ? "/" : null);
                 }), ui.share(WRAP));
@@ -766,11 +867,36 @@ public final class MainActivity extends Activity implements Pane.Host {
         else goHome();
     }
 
-    @Override protected void onResume() { super.onResume(); if (pane != null) pane.onResume(); if (player != null) player.onResume(); updater.resumed(); }
-    @Override protected void onPause() { if (pane != null) pane.onPause(); if (player != null) player.onPause(); super.onPause(); }
-    @Override protected void onStop() { CookieManager.getInstance().flush(); super.onStop(); }
+    @Override protected void onResume() { super.onResume(); pipJustEnded = false;
+        PlayService.hide(this);
+        for (Pane each : panes.values()) if (each == pane || each == audible) each.onResume();
+        if (player != null) player.onResume();
+        updater.resumed();
+    }
+    @Override protected void onPause() {
+        // Whatever is playing carries on. Everything else rests.
+        if (audible != null && !isChangingConfigurations()) PlayService.show(this, audibleTitle, true);
+        if (!inPip) {
+            for (Pane each : panes.values()) if (each != audible) each.onPause();
+            if (player != null && player != audible) player.onPause();
+        }
+        super.onPause();
+    }
+    @Override protected void onStop() {
+        CookieManager.getInstance().flush();
+        // Closing the small window stops the video, as in other apps.
+        if (pipJustEnded) {
+            pipJustEnded = false;
+            if (PlayService.remote != null) PlayService.remote.stop();
+            PlayService.hide(this);
+        }
+        super.onStop();
+    }
     @Override protected void onDestroy() {
         updater.close();
+        ticks.removeCallbacksAndMessages(null);
+        PlayService.remote = null;
+        PlayService.hide(this);
         if (player != null) player.destroy();
         if (sheet != null) sheet.dismiss();
         for (Pane old : panes.values()) old.destroy();
