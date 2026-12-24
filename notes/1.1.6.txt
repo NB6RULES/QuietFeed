@@ -1,0 +1,1 @@
+On iPhone, swiping from the left edge now shrinks a YouTube video every time, and taps work again in apps under the small video, including YouTube Music.

@@ -84,7 +84,6 @@ struct Root: View {
     @EnvironmentObject private var choices: Choices
     @StateObject private var player = Player()
     @State private var route: [Route] = []
-    @Environment(\.scenePhase) private var phase
 
     private var youtube: [String:Bool] { choices.settings(for:Site.find("youtube")!) }
 
@@ -105,7 +104,6 @@ struct Root: View {
             }
         }
         .onChange(of:youtube) { player.browser?.configure($0) }
-        .onChange(of:phase) { if $0 == .inactive { player.floatAway() } }
         .onAppear {
             Browser.command = { browser,kind,path in
                 switch kind {
@@ -149,11 +147,16 @@ struct PlayerView: View {
             let height = small ? player.height * scale : area.size.height
             Page(web:browser.web) { if $0 == .menu { menu = true } else { player.shrink() } }
                 .frame(width:area.size.width,height:area.size.height)
+                // Shrunk, the page is still full size behind its clipped corner. Without
+                // this its hidden part takes taps meant for the app underneath.
+                .allowsHitTesting(!small)
                 .offset(y:small ? -player.top : 0)
                 .scaleEffect(scale,anchor:.topLeading)
                 .frame(width:width,height:height,alignment:.topLeading)
                 .clipShape(RoundedRectangle(cornerRadius:small ? 8 : 0))
                 .overlay { if small { controls } else if let failure = browser.failure { failed(failure) } }
+                .overlay(alignment:.leading) { if !small { EdgeSwipe(fromRight:false) { player.shrink() }.padding(.top,60) } }
+                .overlay(alignment:.trailing) { if !small { EdgeSwipe(fromRight:true) { menu = true }.padding(.top,60) } }
                 .overlay(alignment:.topLeading) {
                     if !small {
                         Button { player.shrink() } label: {
@@ -300,6 +303,30 @@ struct Logo: View {
             Image(systemName:site.symbol).font(.system(size:size*0.45,weight:.bold)).foregroundColor(.white)
                 .frame(width:size,height:size).background(site.color,in:RoundedRectangle(cornerRadius:size*0.23,style:.continuous))
         }
+    }
+}
+
+/// A thin strip along the screen edge that catches the swipe before the page
+/// can. YouTube's player takes touches for itself and used to swallow it.
+struct EdgeSwipe: View {
+    let fromRight: Bool
+    let act: () -> Void
+    @State private var fired = false
+
+    var body: some View {
+        Color.clear.frame(width:18).frame(maxHeight:.infinity).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:6,coordinateSpace:.global)
+                .onChanged { drag in
+                    let inward = fromRight ? -drag.translation.width : drag.translation.width
+                    if !fired, inward > 34, inward > abs(drag.translation.height) { fired = true; act() }
+                }
+                .onEnded { drag in
+                    // A quick flick counts too.
+                    let thrown = fromRight ? -drag.predictedEndTranslation.width : drag.predictedEndTranslation.width
+                    if !fired, thrown > 90, abs(drag.translation.height) < 60 { act() }
+                    fired = false
+                })
+            .accessibilityHidden(true)
     }
 }
 
@@ -524,6 +551,8 @@ struct Reader: View {
                         }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading).foregroundColor(.words).background(Color.page)
                     }
                 }
+                .overlay(alignment:.leading) { EdgeSwipe(fromRight:false) { handle(browser.web.canGoBack ? .back : .allSites) } }
+                .overlay(alignment:.trailing) { if !needsButton && !showTip { EdgeSwipe(fromRight:true) { handle(.menu) } } }
                 .overlay(alignment:.trailing) {
                     if needsButton {
                         Button { handle(.menu) } label: {
