@@ -1,0 +1,1 @@
+On iPhone, tapping works again everywhere. The edge swipes added in 1.1.6 were cancelling taps on the page while still letting it scroll.

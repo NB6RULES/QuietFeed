@@ -308,25 +308,59 @@ struct Logo: View {
 
 /// A thin strip along the screen edge that catches the swipe before the page
 /// can. YouTube's player takes touches for itself and used to swallow it.
+/// It's a plain UIKit view: a SwiftUI gesture here would sit on the whole
+/// screen and cancel the page's taps.
 struct EdgeSwipe: View {
     let fromRight: Bool
     let act: () -> Void
-    @State private var fired = false
 
     var body: some View {
-        Color.clear.frame(width:18).frame(maxHeight:.infinity).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:6,coordinateSpace:.global)
-                .onChanged { drag in
-                    let inward = fromRight ? -drag.translation.width : drag.translation.width
-                    if !fired, inward > 34, inward > abs(drag.translation.height) { fired = true; act() }
-                }
-                .onEnded { drag in
-                    // A quick flick counts too.
-                    let thrown = fromRight ? -drag.predictedEndTranslation.width : drag.predictedEndTranslation.width
-                    if !fired, thrown > 90, abs(drag.translation.height) < 60 { act() }
-                    fired = false
-                })
+        EdgeStrip(fromRight:fromRight,act:act).frame(width:18).frame(maxHeight:.infinity)
             .accessibilityHidden(true)
+    }
+}
+
+private struct EdgeStrip: UIViewRepresentable {
+    let fromRight: Bool
+    let act: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target:context.coordinator,action:#selector(Coordinator.pan(_:)))
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.fromRight = fromRight
+        context.coordinator.act = act
+    }
+
+    final class Coordinator: NSObject {
+        var fromRight = false
+        var act: () -> Void = {}
+        private var fired = false
+
+        @objc func pan(_ pan: UIPanGestureRecognizer) {
+            let moved = pan.translation(in:pan.view?.window)
+            let inward = fromRight ? -moved.x : moved.x
+            switch pan.state {
+            case .changed:
+                if !fired, inward > 34, inward > abs(moved.y) { fired = true; act() }
+            case .ended:
+                // A quick flick counts too.
+                let speed = pan.velocity(in:pan.view?.window).x * (fromRight ? -1 : 1)
+                if !fired, inward + speed * 0.15 > 90, abs(moved.y) < 60 { act() }
+                fired = false
+            case .cancelled, .failed:
+                fired = false
+            default:
+                break
+            }
+        }
     }
 }
 
