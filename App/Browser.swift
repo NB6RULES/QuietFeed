@@ -306,10 +306,6 @@ struct Page: UIViewRepresentable {
             if let then { withAnimation(.easeInOut(duration:0.25)) { self.small = true }; then() }
         }
     }
-    /// Floats the video over other apps when you leave Quiet Feed, where iOS allows it.
-    func floatAway() {
-        browser?.web.evaluateJavaScript("(()=>{const v=document.querySelector('#movie_player video,video');if(v&&!v.paused&&v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode('picture-in-picture'))v.webkitSetPresentationMode('picture-in-picture')})()",in:nil,in:.page,completionHandler:nil)
-    }
     func toggle() {
         browser?.web.evaluateJavaScript("globalThis.quietFeedToggle?.()",in:nil,in:.defaultClient) { [weak self] result in
             self?.paused = (try? result.get()) as? String == "paused"
