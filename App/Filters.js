@@ -33,6 +33,13 @@
     div[hidden],span[hidden],button[hidden]{display:none!important}
     button.pip{position:fixed;right:8px;z-index:2147483646;width:44px;height:44px;padding:10px;border:0;border-radius:22px;background:rgba(0,0,0,.55)}
     button.pip svg{display:block;width:24px;height:24px}
+    button.speed{position:fixed;z-index:2147483646;height:44px;min-width:52px;padding:0 12px;border:0;border-radius:22px;
+      background:rgba(0,0,0,.55);color:#fff;font:600 15px/1 -apple-system,system-ui,sans-serif}
+    nav{position:fixed;z-index:2147483647;display:grid;grid-template-columns:repeat(3,64px);gap:2px;padding:4px;
+      border-radius:10px;background:#17151c}
+    nav[hidden]{display:none!important}
+    nav button{height:44px;border:0;border-radius:7px;background:none;color:#fff;font:500 16px/1 -apple-system,system-ui,sans-serif}
+    nav button[aria-pressed="true"]{background:#fff;color:#17151c;font-weight:700}
     span{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;
       background:#17151c;color:#fff;padding:10px 16px;border-radius:8px;font:600 15px/1.2 -apple-system,system-ui,sans-serif}
     h1{font-size:26px;letter-spacing:-.8px;margin:0}
@@ -77,17 +84,103 @@
     if (!v?.webkitSupportsPresentationMode?.('picture-in-picture')) return;
     v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
   });
+  // Every playback speed, 1.75 included, from a button on the player.
+  const speeds = [0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5];
+  const speed = document.createElement('button');
+  speed.className = 'speed';
+  speed.hidden = true;
+  const speedMenu = document.createElement('nav');
+  speedMenu.hidden = true;
+  speedMenu.setAttribute('aria-label','Playback speed');
+  let chosen = 1;
+  const mainVideo = () => document.querySelector('#movie_player video,.html5-main-video,video');
+  const showRate = () => {
+    const rate = mainVideo()?.playbackRate || chosen;
+    speed.textContent = rate + '×';
+    speed.setAttribute('aria-label','Playback speed ' + rate);
+    for (const b of speedMenu.children) b.setAttribute('aria-pressed',String(+b.dataset.rate === rate));
+  };
+  for (const rate of speeds) {
+    const b = document.createElement('button');
+    b.dataset.rate = rate;
+    b.textContent = rate + '×';
+    b.addEventListener('click',() => {
+      chosen = rate;
+      const v = mainVideo();
+      if (v) v.playbackRate = rate;
+      speedMenu.hidden = true;
+      showRate();
+    });
+    speedMenu.append(b);
+  }
+  speed.addEventListener('click',() => { speedMenu.hidden = !speedMenu.hidden; showRate(); });
+  // YouTube resets the speed for each new video. Keep the one chosen here.
+  document.addEventListener('loadedmetadata',e => {
+    if (e.target === mainVideo() && chosen !== 1 && !document.querySelector('.ad-showing,.ad-interrupting')) e.target.playbackRate = chosen;
+  },true);
+  document.addEventListener('ratechange',e => { if (e.target === mainVideo()) showRate(); },true);
+
+  // Press and hold the video for 2× speed, as in the YouTube app.
+  const playerArea = '#player-container-id,.player-container,#movie_player';
+  let holdTimer = 0, holding = false, held = 1, holdX = 0, holdY = 0;
+  document.addEventListener('pointerdown',e => {
+    if (current !== 'youtube' || mini || !e.isPrimary || !e.target.closest?.(playerArea) || !mainVideo() || mainVideo().paused) return;
+    holdX = e.clientX; holdY = e.clientY;
+    holdTimer = setTimeout(() => {
+      const v = mainVideo();
+      if (!v) return;
+      holding = true;
+      held = v.playbackRate;
+      v.playbackRate = 2;
+      clearTimeout(noteTimer);
+      note.textContent = '2× speed';
+      note.hidden = false;
+    },450);
+  },true);
+  document.addEventListener('pointermove',e => {
+    if (!holding && holdTimer && Math.hypot(e.clientX - holdX,e.clientY - holdY) > 12) { clearTimeout(holdTimer); holdTimer = 0; }
+  },true);
+  const release = e => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    if (!holding) return;
+    holding = false;
+    const v = mainVideo();
+    if (v) v.playbackRate = held;
+    note.hidden = true;
+    // The finger lifting shouldn't also pause the video or show its controls.
+    const swallow = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    for (const type of ['click','touchend','mouseup']) document.addEventListener(type,swallow,{capture:true,once:true});
+    setTimeout(() => { for (const type of ['click','touchend','mouseup']) document.removeEventListener(type,swallow,true); },400);
+    e?.preventDefault?.();
+  };
+  document.addEventListener('pointerup',release,true);
+  document.addEventListener('pointercancel',release,true);
+  document.addEventListener('contextmenu',e => { if (holding || holdTimer) e.preventDefault(); },true);
+
   function placePip() {
     const box = canPip && current === 'youtube' && site.role === 'player' && !mini && !parked &&
       document.querySelector('#player-container-id,.player-container,#movie_player')?.getBoundingClientRect();
     pip.hidden = !(box && box.height > 80 && document.querySelector('video'));
     if (!pip.hidden) pip.style.top = Math.max(0,box.top) + 8 + 'px';
+    const area = current === 'youtube' && site.role === 'player' && !mini && !parked &&
+      document.querySelector(playerArea)?.getBoundingClientRect();
+    speed.hidden = !(area && area.height > 80 && mainVideo());
+    if (speed.hidden) speedMenu.hidden = true;
+    else {
+      const top = Math.max(0,area.top) + 8;
+      speed.style.top = top + 'px';
+      speed.style.right = (pip.hidden ? 8 : 60) + 'px';
+      speedMenu.style.top = top + 50 + 'px';
+      speedMenu.style.right = '8px';
+      if (!speedMenu.hidden || !speed.textContent) showRate();
+    }
   }
   const note = document.createElement('span');
   note.className = 'note';
   note.hidden = true;
   note.setAttribute('role','status');
-  shadow.append(guard,note,pip);
+  shadow.append(guard,note,pip,speed,speedMenu);
   document.documentElement.append(style,host);
   host.id = 'quiet-feed-guard';
   const marker = 'data-quietfeed-hide';

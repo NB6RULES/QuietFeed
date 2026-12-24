@@ -129,6 +129,27 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
         assert.deepEqual(times,[40,15]);
         assert.equal(await sb.evaluate(()=>document.getElementById('quiet-feed-guard').shadowRoot.querySelector('.note').textContent),'Skipped sponsor');
         await sb.close();
+        // Hold for 2x, then back. The speed button offers 1.75.
+        const hold = await browser.newPage({viewport:{width:390,height:844}});
+        await hold.addInitScript({content:'void '+script+'('+JSON.stringify({...site,role:'player'})+','+JSON.stringify(defaults)+');'});
+        await hold.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body><div id="player-container-id" style="height:219px"><div id="movie_player" style="height:219px"><video style="width:100%;height:200px"></video></div></div>'}));
+        await hold.goto('https://m.youtube.com/watch?v=abcdefghijk');
+        await hold.waitForFunction(()=>!!window.quietFeedApply);
+        await hold.evaluate(()=>{ const v=document.querySelector('video'); Object.defineProperty(v,'paused',{get:()=>false}); window.dispatchEvent(new Event('popstate')); });
+        await hold.waitForTimeout(300);
+        const rates = await hold.evaluate(async ()=>{
+          const v=document.querySelector('video'), at=document.getElementById('movie_player');
+          const fire=(type)=>at.dispatchEvent(new PointerEvent(type,{bubbles:true,composed:true,isPrimary:true,clientX:100,clientY:100,pointerType:'touch'}));
+          v.playbackRate=1.25; fire('pointerdown'); await new Promise(r=>setTimeout(r,600));
+          const during=v.playbackRate; fire('pointerup');
+          const shadow=document.getElementById('quiet-feed-guard').shadowRoot;
+          shadow.querySelector('button.speed').click();
+          const offered=[...shadow.querySelectorAll('nav button')].map(b=>b.textContent);
+          [...shadow.querySelectorAll('nav button')].find(b=>b.textContent==='1.75×').click();
+          return [during,offered.includes('1.75×'),v.playbackRate];
+        });
+        assert.deepEqual(rates,[2,true,1.75]);
+        await hold.close();
         await apply({home:true,autoplay:true,comments:true});
         assert.equal(await page.locator('.ytp-autonav-toggle-button').getAttribute('aria-checked'),'false');
         await visible('#feed',false);
