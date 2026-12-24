@@ -33,5 +33,12 @@
 "android": 2,
 "ipa": 15,
 "apk": 13
+},
+{
+"date": "2026-12-24",
+"iphone": 9,
+"android": 3,
+"ipa": 20,
+"apk": 16
 }
 ]
