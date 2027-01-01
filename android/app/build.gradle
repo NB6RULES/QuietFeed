@@ -25,9 +25,10 @@ android {
         }
     }
     buildTypes { release { if (keystore) signingConfig signingConfigs.release } }
+    packaging { jniLibs.useLegacyPackaging = true }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility 17; targetCompatibility 17 }
-    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('shared').get().asFile]
+    sourceSets.main.assets.srcDirs = ['src/main/assets', layout.buildDirectory.dir('shared').get().asFile]
 }
 
 // Both apps read the same site list, filters and ad rules.
@@ -37,4 +38,7 @@ def shared = tasks.register('shared', Copy) {
 }
 tasks.named('preBuild') { dependsOn shared }
 
-dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+}

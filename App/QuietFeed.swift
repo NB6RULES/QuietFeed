@@ -83,6 +83,7 @@ struct Route: Hashable {
 struct Root: View {
     @EnvironmentObject private var choices: Choices
     @StateObject private var player = Player()
+    @StateObject private var offline = OfflineLibrary()
     @State private var route: [Route] = []
 
     private var youtube: [String:Bool] { choices.settings(for:Site.find("youtube")!) }
@@ -103,6 +104,8 @@ struct Root: View {
                 }.transition(.move(edge:.bottom))
             }
         }
+        .environmentObject(player)
+        .environmentObject(offline)
         .onChange(of:youtube) { player.browser?.configure($0) }
         .onAppear {
             Browser.command = { browser,kind,path in
@@ -138,6 +141,7 @@ struct PlayerView: View {
     @ObservedObject var browser: Browser
     let go: (Site?,String?) -> Void
     @State private var menu = false
+    @State private var showOffline = false
 
     var body: some View {
         GeometryReader { area in
@@ -159,11 +163,14 @@ struct PlayerView: View {
                 .overlay(alignment:.trailing) { if !small { EdgeSwipe(fromRight:true) { menu = true }.padding(.top,60) } }
                 .overlay(alignment:.topLeading) {
                     if !small {
-                        Button { player.shrink() } label: {
-                            Image(systemName:"chevron.down").font(.system(size:17,weight:.bold)).foregroundColor(.white)
-                                .frame(width:34,height:34).background(Color.black.opacity(0.55),in:Circle())
-                                .frame(width:52,height:48).contentShape(Rectangle())
-                        }.accessibilityLabel("Make the video small")
+                        HStack(spacing:0) {
+                            Button { player.shrink() } label: {
+                                tool("chevron.down")
+                            }.accessibilityLabel("Make the video small")
+                            Button { showOffline = true } label: {
+                                tool("arrow.down")
+                            }.accessibilityLabel("Offline downloads")
+                        }
                     }
                 }
                 .shadow(color:.black.opacity(small ? 0.35 : 0),radius:10,y:3)
@@ -171,9 +178,16 @@ struct PlayerView: View {
                 .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing)
         }
         .background { if !player.small { PageEdges(color:browser.pageColor) } }
-        .sheet(isPresented:$menu) { Controls(site:browser.site) { site,path in menu = false; go(site,path) } }
+        .sheet(isPresented:$showOffline) { OfflineView(browser:browser) }
+        .sheet(isPresented:$menu) { Controls(site:browser.site,browser:browser) { site,path in menu = false; go(site,path) } }
         .onChange(of:browser.loads) { _ in player.settle() }
         .modifier(Outside(browser:browser))
+    }
+
+    private func tool(_ symbol: String) -> some View {
+        Image(systemName:symbol).font(.system(size:17,weight:.bold)).foregroundColor(.white)
+            .frame(width:34,height:34).background(Color.black.opacity(0.55),in:Circle())
+            .frame(width:48,height:48).contentShape(Rectangle())
     }
 
     private var controls: some View {
@@ -376,6 +390,7 @@ struct Home: View {
     @EnvironmentObject var updates: Updates
     let open: (Site?,String?) -> Void
     @State private var filters: Site?
+    @State private var showOffline = false
     @State private var settings = UserDefaults.standard.bool(forKey:"settings")
 
     var body: some View {
@@ -385,6 +400,9 @@ struct Home: View {
                     Image("Mark").resizable().frame(width:30,height:30).clipShape(RoundedRectangle(cornerRadius:7,style:.continuous)).accessibilityHidden(true)
                     Text("Quiet Feed").font(.strong(17))
                     Spacer()
+                    Button { showOffline = true } label: {
+                        Image(systemName:"arrow.down.circle").font(.system(size:21)).frame(width:44,height:44)
+                    }.accessibilityLabel("Offline downloads")
                     Button { settings = true } label: { Text("Settings").font(.plain(17)).underline(color:.rule).frame(minHeight:44) }
                 }
                 if let version = updates.available { update(version).padding(.top,14) }
@@ -397,6 +415,7 @@ struct Home: View {
         .background(Color.page.ignoresSafeArea())
         .buttonStyle(Press())
         .toolbar(.hidden,for:.navigationBar)
+        .sheet(isPresented:$showOffline) { OfflineView() }
         .sheet(item:$filters) { Controls(site:$0) }
         .sheet(isPresented:$settings) { SettingsView() }
     }
@@ -472,6 +491,8 @@ extension Updates {
 /// Everything in one place: jump to another app, and filter this one.
 struct Controls: View {
     let site: Site
+    var browser: Browser?
+    @State private var showOffline = false
     var go: ((Site?,String?) -> Void)?
     @EnvironmentObject private var choices: Choices
 
@@ -494,6 +515,11 @@ struct Controls: View {
                         Text(off == total ? "Reset" : "Switch all off").font(.plain(17)).underline(color:.rule).frame(minHeight:44)
                     }
                 }
+                if browser != nil && site.root == "youtube.com" {
+                    Button { showOffline = true } label: {
+                        Label("Offline downloads",systemImage:"arrow.down.circle").font(.strong(17)).frame(minHeight:48)
+                    }
+                }
                 ForEach(site.groups,id:\.name) { group in
                     Text(group.name).font(.strong(15)).foregroundColor(.soft).padding(.top,22).padding(.bottom,4)
                     ForEach(group.items) { rule in
@@ -509,6 +535,7 @@ struct Controls: View {
         .foregroundColor(.words)
         .background(Color.page.ignoresSafeArea())
         .buttonStyle(Press())
+        .sheet(isPresented:$showOffline) { OfflineView(browser:browser) }
         .presentationDetents([.fraction(0.7),.large])
         .presentationDragIndicator(.visible)
     }
@@ -630,7 +657,7 @@ struct Reader: View {
             else if let adsBefore, adsBefore != settings["ads"] { browser.reload() }
             adsBefore = nil
         }) {
-            Controls(site:browser.site) { site,path in
+            Controls(site:browser.site,browser:browser) { site,path in
                 if let site, site.id == browser.site.id { next = { browser.goHome() } }
                 else { next = { go(site,path) } }
                 showMenu = false

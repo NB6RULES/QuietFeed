@@ -204,6 +204,9 @@ import CryptoKit
         if open.count > 3, let index = open.firstIndex(where:{ $0.site.id != "ytmusic" }) { open.remove(at:index) }
         return browser
     }
+    func pauseAll() {
+        for browser in open { browser.web.pauseAllMediaPlayback(completionHandler:nil) }
+    }
     func empty() { open = [] }
 }
 
