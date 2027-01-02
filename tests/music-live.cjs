@@ -6,7 +6,7 @@ const adRules=require('../App/AdRules.json').map(r=>new RegExp(r.trigger['url-fi
 (async()=>{
  const b=await webkit.launch();
  try{
-  await Promise.all(['normal','missing','direct'].map(async mode=>{
+  await Promise.all(['normal','missing','direct','search','menu'].map(async mode=>{
    const p=await b.newPage({...devices['iPhone 13'],userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',locale:'en-US',serviceWorkers:'block'});
    p.on('console',e=>{if(e.text().startsWith('MUSIC')) console.log(mode,e.text())});
    p.on('pageerror',e=>console.log(mode,'page error',e.message.slice(0,120)));
@@ -18,6 +18,7 @@ const adRules=require('../App/AdRules.json').map(r=>new RegExp(r.trigger['url-fi
    });
    await p.addInitScript({path:'App/Awake.js'});
    await p.addInitScript({content:'void '+fs.readFileSync('App/Filters.js','utf8')+'('+JSON.stringify(site)+','+JSON.stringify(settings)+');'});
+   if(!['normal','missing'].includes(mode)) await p.addInitScript({path:'App/MusicTaps.js'});
    await p.addInitScript(mode=>{
     for(const type of ['touchstart','touchend','pointerdown','pointerup','mousedown','mouseup','click','tap','focusin']){
      window.addEventListener(type,e=>{
@@ -25,14 +26,13 @@ const adRules=require('../App/AdRules.json').map(r=>new RegExp(r.trigger['url-fi
        if(type==='touchend') setTimeout(()=>console.log('MUSIC touchend cancelled',e.defaultPrevented),0);
      },{passive:true,capture:true});
     }
-    if(mode==='missing')window.addEventListener('touchend',e=>e.preventDefault(),{passive:false,capture:true});
-    if(mode==='direct')window.addEventListener('touchend',e=>{e.preventDefault();e.stopImmediatePropagation();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true,cancelable:true,view:window,detail:1,clientX:e.changedTouches[0].clientX,clientY:e.changedTouches[0].clientY}))},{passive:false,capture:true});
+    if(mode==='missing')window.addEventListener('touchend',e=>{e.preventDefault();e.stopImmediatePropagation()},{passive:false,capture:true});
    },mode);
    await p.goto('https://music.youtube.com/',{waitUntil:'domcontentloaded',timeout:40000});
-   await p.waitForTimeout(8500);
-   const report = async ()=>console.log(mode,"MUSIC check",await p.evaluate(()=>[location.pathname,document.activeElement.nodeName,document.querySelectorAll('input:focus').length,document.querySelectorAll('ytmusic-two-row-item-renderer').length,document.querySelectorAll('ytmusic-player-bar .title:not(:empty)').length]));
+   await p.waitForTimeout(11000);
+   const report = async ()=>console.log(mode,"MUSIC check",await p.evaluate(()=>[location.pathname,document.activeElement.nodeName,document.querySelectorAll('input:focus').length,document.querySelectorAll('ytmusic-two-row-item-renderer').length,document.querySelectorAll('ytmusic-player-bar .title:not(:empty)').length,document.querySelectorAll('ytmusic-menu-popup-renderer:not([hidden])').length]));
    await report();
-   for(const name of ['chip','play','menu','search']){
+   for(const name of mode==='menu'?['menu']:mode==='search'?['search']:['play','search']){
     const pos=await p.evaluate(name=>{
      const sel={chip:'ytmusic-chip-cloud-chip-renderer,yt-chip-cloud-chip-renderer,ytmusic-chip-cloud-renderer a',play:'ytmusic-two-row-item-renderer ytmusic-play-button-renderer,ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer',menu:'ytmusic-two-row-item-renderer ytmusic-menu-renderer,ytmusic-responsive-list-item-renderer ytmusic-menu-renderer',search:'#search-button,[aria-label="Search"],ytmusic-search-box'}[name];
      const btn=[...document.querySelectorAll(sel)].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&r.x>=0&&r.right<=innerWidth&&r.y>0&&r.bottom<innerHeight});
