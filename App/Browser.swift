@@ -107,6 +107,30 @@ import CryptoKit
         if site.root == "youtube.com", let awake = try? String(contentsOf:Bundle.main.url(forResource:"Awake",withExtension:"js")!,encoding:.utf8) {
             controller.addUserScript(WKUserScript(source:awake,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         }
+        if site.id == "ytmusic", let taps = try? String(contentsOf:Bundle.main.url(forResource:"MusicTaps",withExtension:"js")!,encoding:.utf8) {
+            let enabled = values["directTaps"] != false
+            let setup = "globalThis.quietFeedDirectTaps = \(enabled);"
+            controller.addUserScript(WKUserScript(source:setup + taps,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
+            if web.url != nil {
+                web.evaluateJavaScript(setup, in:nil, in:.defaultClient, completionHandler:nil)
+            }
+        }
+        if site.id == "ytmusic" {
+            let fixture = """
+            document.addEventListener('touchend', e=>{e.preventDefault();e.stopImmediatePropagation()}, {capture:true,passive:false});
+            const addSong = setInterval(()=>{
+              const app = document.querySelector('ytmusic-app');
+              if(!app) return;
+              clearInterval(addSong);
+              const btn=document.createElement('button');
+              btn.textContent="Test song";
+              btn.style.cssText="display:block;position:fixed;z-index:2147483645;left:50px;top:180px;width:200px;height:60px;";
+              btn.addEventListener('click',()=>btn.textContent=btn.textContent==="Test song"?"Test pause":"Test song");
+              app.prepend(btn);
+            },500);
+            """
+            controller.addUserScript(WKUserScript(source:fixture,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
+        }
         controller.addUserScript(WKUserScript(source:code,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
         if web.url != nil {
             web.evaluateJavaScript("globalThis.quietFeedApply?.(" + config + ")", in:nil, in:.defaultClient, completionHandler:nil)
