@@ -1,0 +1,1 @@
+YouTube Music now handles taps on songs and controls without Quiet Feed’s video gestures. On iPhone, swipe from the edges to go back or open the menu.

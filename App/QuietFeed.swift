@@ -595,7 +595,8 @@ struct Reader: View {
                 Label(browser.address, systemImage:"lock.fill")
                     .font(.caption).padding(6).frame(maxWidth:.infinity).background(.thinMaterial)
             }
-            Page(web:browser.web, onGesture:handle, keepsPlaying:browser.site.id == "ytmusic")
+            Page(web:browser.web, onGesture:handle, keepsPlaying:browser.site.id == "ytmusic",
+                 useWebViewGestures:browser.site.id != "ytmusic")
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .overlay {
                     if let failure = browser.failure {
