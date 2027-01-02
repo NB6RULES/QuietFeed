@@ -95,9 +95,10 @@ import CryptoKit
                 <script>
                 const out=document.getElementById('events');
                 out.innerText=location.origin;
-                for(const type of ['touchstart','touchend','click']) {
+                window.onerror=(msg)=>out.innerText+=' error '+msg;
+                for(const type of ['pointerdown','pointerup','touchstart','touchcancel','touchend','click']) {
                   document.addEventListener(type, e=>{
-                    out.innerText+=' '+type+' '+e.isTrusted;
+                    setTimeout(()=>out.innerText+=' '+type+' '+e.isTrusted,100);
                     if(type==='touchend'){e.preventDefault();e.stopImmediatePropagation()}
                   }, {passive:false,capture:true});
                 }
@@ -131,7 +132,14 @@ import CryptoKit
         if site.id == "ytmusic", let taps = try? String(contentsOf:Bundle.main.url(forResource:"MusicTaps",withExtension:"js")!,encoding:.utf8) {
             let enabled = values["directTaps"] != false
             let setup = "globalThis.quietFeedDirectTaps = \(enabled);"
-            controller.addUserScript(WKUserScript(source:setup + taps,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
+            let mode = UserDefaults.standard.string(forKey:"checkMode") ?? "page"
+            let world: WKContentWorld = mode.contains("page") ? .page : .defaultClient
+            var js = taps
+            if mode.contains("simple") {
+                js = String(taps.prefix(upTo:taps.range(of:"element.dispatchEvent")!.lowerBound)) + "(element.click ? element : control).click(); },false);})();"
+            }
+            let debug = "window.addEventListener('error',e=>{document.getElementById('events').innerText+=' error '+e.message});"
+            controller.addUserScript(WKUserScript(source:debug + setup + js,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:world))
             if web.url != nil {
                 web.evaluateJavaScript(setup, in:nil, in:.defaultClient, completionHandler:nil)
             }
