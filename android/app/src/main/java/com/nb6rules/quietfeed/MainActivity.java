@@ -132,6 +132,7 @@ public final class MainActivity extends Activity implements Pane.Host {
         mark.setImageResource(R.mipmap.mark);
         top.addView(mark, ui.size(30, 30));
         top.addView(ui.label("Quiet Feed", 17, true, ui.text), Ui.margins(ui.share(WRAP), ui.dp(10), 0, 0, 0));
+        top.addView(Ui.tap(ui.link("Offline"), null, () -> offline(null)), ui.size(76, 48));
         top.addView(Ui.tap(ui.link("Settings"), null, this::settings), ui.size(WRAP, 48));
         list.addView(top);
 
@@ -414,7 +415,13 @@ public final class MainActivity extends Activity implements Pane.Host {
         chevron.setBackground(ui.shape(17, 0x8C000000));
         FrameLayout hit = new FrameLayout(this);
         hit.addView(chevron, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
-        shrinkButton = Ui.tap(hit, "Make the video small", this::shrink);
+        LinearLayout tools = ui.box(false);
+        tools.addView(Ui.tap(hit, "Make the video small", this::shrink), ui.size(52, 48));
+        TextView save = ui.label("↓", 24, true, 0xFFFFFFFF);
+        save.setGravity(Gravity.CENTER);
+        save.setBackground(ui.shape(17, 0x8C000000));
+        tools.addView(Ui.tap(save, "Offline downloads", () -> offline(player)), ui.size(34, 34));
+        shrinkButton = tools;
     }
     private void playing(boolean on) {
         playButton.setImageResource(on ? R.drawable.pause : R.drawable.play);
@@ -429,7 +436,7 @@ public final class MainActivity extends Activity implements Pane.Host {
             player = new Pane(this, youtube, store, this, true);
             stage.addView(player, new FrameLayout.LayoutParams(MATCH, MATCH));
             stage.addView(playerControls, new FrameLayout.LayoutParams(MATCH, MATCH));
-            stage.addView(shrinkButton, new FrameLayout.LayoutParams(ui.dp(52), ui.dp(48), Gravity.TOP | Gravity.START));
+            stage.addView(shrinkButton, new FrameLayout.LayoutParams(ui.dp(94), ui.dp(48), Gravity.TOP | Gravity.START));
         }
         player.loadUrl(youtube.url(path));
         playing(true);
@@ -611,6 +618,92 @@ public final class MainActivity extends Activity implements Pane.Host {
         catch (ActivityNotFoundException error) { /* No browser is installed. */ }
     }
 
+    private void offline(Pane source) {
+        LinearLayout body = sheet();
+        Dialog mine = sheet;
+        body.addView(ui.loud("Offline", 36));
+        Offline job = Offline.active;
+        if (job != null) {
+            TextView progress = ui.label("", 17, false, ui.text);
+            body.addView(progress, gap(16));
+            Runnable refresh = new Runnable() {
+                @Override public void run() {
+                    if (!mine.isShowing()) return;
+                    if (job != Offline.active) { offline(source); return; }
+                    progress.setText(job.title + " · " + job.status);
+                    ticks.postDelayed(this, 500);
+                }
+            };
+            refresh.run();
+            body.addView(Ui.tap(ui.link("Cancel download"), null, job::cancel), ui.size(WRAP, 48));
+        } else if (source != null && (source == pane || source == player)) {
+            boolean music = source.site.id.equals("ytmusic");
+            TextView action = ui.button(music ? "Download audio" : "Download video", true);
+            body.addView(action, gap(14));
+            action.setMinHeight(ui.dp(48));
+            action.setEnabled(false);
+            TextView item = ui.label("Checking player…", 16, false, ui.quiet);
+            body.addView(item, gap(10));
+            source.evaluateJavascript("globalThis.quietFeedItem?.()", raw -> {
+                try {
+                    org.json.JSONObject result = new org.json.JSONObject(raw == null ? "" : raw);
+                    String id = result.getString("id"), title = result.getString("title");
+                    if (!id.matches("[a-zA-Z0-9_-]{11}")) throw new IllegalArgumentException();
+                    item.setText(title + "\nOnly save media you have permission to download.");
+                    action.setEnabled(true);
+                    Ui.tap(action, null, () -> {
+                        Offline.start(this, id, title, music);
+                        offline(source);
+                    });
+                } catch (Exception missing) {
+                    action.setVisibility(View.GONE);
+                    item.setText("Open a video or song to download it.");
+                }
+            });
+        }
+        java.io.File[] files = Offline.saved(this);
+        body.addView(ui.label(files.length == 0 ? "No downloads yet" : "On this phone", 16, true, ui.quiet), gap(22));
+        for (java.io.File file : files) {
+            String name = file.getName(), title = store.prefs.getString("offline." + name, name);
+            String type = name.endsWith(".m4a") ? "Audio" : "Video";
+            LinearLayout row = ui.box(false);
+            TextView play = ui.label(title + "\n" + type + " · " + android.text.format.Formatter.formatFileSize(this, file.length()), 17, false, ui.text);
+            play.setPadding(0, ui.dp(12), ui.dp(10), ui.dp(12));
+            row.addView(Ui.tap(play, "Play " + title, () -> playOffline(file, title)), ui.share(WRAP));
+            row.addView(Ui.tap(ui.link("Remove"), "Remove " + title, () ->
+                new AlertDialog.Builder(this).setTitle("Remove download?").setMessage(title)
+                    .setPositiveButton("Remove", (d, w) -> {
+                        if (file.delete()) store.prefs.edit().remove("offline." + name).apply();
+                        offline(source);
+                    }).setNegativeButton("Cancel", null).show()), ui.size(WRAP, 48));
+            body.addView(row);
+            body.addView(ui.line());
+        }
+    }
+
+    private void playOffline(java.io.File file, String title) {
+        for (Pane page : panes.values()) page.evaluateJavascript("document.querySelectorAll('video,audio').forEach(m=>m.pause())", null);
+        if (player != null) player.evaluateJavascript("document.querySelectorAll('video,audio').forEach(m=>m.pause())", null);
+        audible = null;
+        pipSettings();
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+        LinearLayout body = ui.box(true);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(ui.dp(16), ui.dp(32), ui.dp(16), ui.dp(32));
+        body.addView(ui.label(title, 17, true, 0xFFFFFFFF));
+        android.widget.VideoView video = new android.widget.VideoView(this);
+        android.widget.MediaController controller = new android.widget.MediaController(this);
+        video.setMediaController(controller);
+        body.addView(video, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        body.addView(Ui.tap(ui.label("Done", 18, true, 0xFFFFFFFF), null, dialog::dismiss), ui.size(WRAP, 48));
+        dialog.setContentView(body);
+        dialog.setOnDismissListener(d -> video.stopPlayback());
+        dialog.show();
+        video.setVideoPath(file.getAbsolutePath());
+        video.setOnPreparedListener(mp -> { video.start(); controller.show(0); });
+        video.setOnCompletionListener(mp -> controller.show(0));
+    }
+
     // One sheet for everything
 
     private LinearLayout sheet() {
@@ -693,6 +786,8 @@ public final class MainActivity extends Activity implements Pane.Host {
             configureAll();
         }), ui.size(WRAP, 48));
         body.addView(count);
+        if (inside && site.root().equals("youtube.com"))
+            body.addView(Ui.tap(ui.link("Offline downloads"), null, () -> offline(pane)), ui.size(MATCH, 48));
         body.addView(tiles);
         drawTiles(tiles, site, changed);
         changed.run();

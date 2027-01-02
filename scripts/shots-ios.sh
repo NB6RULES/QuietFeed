@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 id=com.nb6rules.quietfeed
 mkdir -p shots
-xcodebuild -quiet -project QuietFeed.xcodeproj -target QuietFeed -sdk iphonesimulator -configuration Release \
+xcodebuild -quiet -project QuietFeed.xcodeproj -scheme QuietFeed -sdk iphonesimulator -configuration Release \
   CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=NO ARCHS=arm64 CONFIGURATION_BUILD_DIR="$PWD/build/sim" build
 # Use the newest installed iOS. Some older simulators lack Apple's WebKit Swift library.
 xcrun simctl list runtimes | grep iOS

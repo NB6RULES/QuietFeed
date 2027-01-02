@@ -43,6 +43,21 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
         history.pushState({},'',path);
         dispatchEvent(new Event('popstate'));
       },path);
+      if (['youtube','ytmusic'].includes(site.id)) {
+        const item = () => page.evaluate(()=>window.quietFeedItem());
+        assert.equal(await item(),null);
+        await go('/watch?v=abc_-012345&list=ignored');
+        assert.equal((await item()).id,'abc_-012345');
+        await go('/watch?v=..%2Fbad');
+        assert.equal(await item(),null);
+        await go('/');
+        if (site.id === 'ytmusic') {
+          await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend',
+            '<ytmusic-player-bar><a href="/watch?v=abcdefghijk"><span class="title">My song</span></a></ytmusic-player-bar>'));
+          assert.deepEqual(await item(),{id:'abcdefghijk',title:'My song'});
+          await page.evaluate(()=>document.querySelector('ytmusic-player-bar').remove());
+        }
+      } else assert.equal(await page.evaluate(()=>typeof window.quietFeedItem),'undefined');
       await visible('#organic');
       await visible('#cut',false);
       await visible('#ad',false);

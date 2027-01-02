@@ -22,13 +22,23 @@ The unsigned [QuietFeed.ipa](https://github.com/NB6RULES/QuietFeed/releases/late
 - Inside an app, one menu holds your other apps and the current app's filters. On iPhone, swipe in from the **right edge**, or turn on **Settings → Show menu button**. On Android, tap or pull the sleepy face at the edge.
 - Go back with a swipe from the left edge on iPhone, or the system back gesture on Android. Pull down to refresh. Tap the current app's icon in the menu to return to its first page.
 - Videos and songs keep playing with the screen off. On Android, leaving Quiet Feed during a YouTube video opens picture in picture, with play and pause on the lock screen. On iPhone, iOS only lets an app's web video float by itself when it's fullscreen, so tap the picture in picture button on the video first, or use YouTube's fullscreen button.
-- YouTube Music is included, with ads blocked and Samples hidden. Songs keep playing while you browse other apps in Quiet Feed. Saving songs for offline isn't possible here, because YouTube only allows it in its own app with Premium.
+- YouTube Music is included, with ads blocked and Samples hidden. Songs keep playing while you browse other apps in Quiet Feed.
 - On a YouTube video, press and hold for 2× speed, or use the speed button for any speed from 0.25× to 2.5×.
 - Go back from a YouTube video and it keeps playing in a small window, over any page in Quiet Feed. It stops when you leave the app.
 - Shorts, Reels, TikTok's For You, X's Explore and Reddit's Popular are hidden by default. A shared Short opens in the normal player.
 - **Block "Open app"** hides buttons and pop-ups that push the official app, and stops links from jumping to it. It matches English labels.
 
 Filters depend on each site's markup, so they can miss something or hide the wrong item. Some ads still appear. Sites may refuse sign-in inside an app, and Google often does on Android. Sessions and filter choices stay on the phone. The app sends no analytics. Once a month it asks Google's icon service for the six site icons, without cookies. With **Skip sponsor segments** on, each YouTube video you open is looked up on [SponsorBlock](https://sponsor.ajay.app). Only the first 4 characters of a hash of the video's ID are sent, which match many videos.
+
+## Offline downloads (experimental)
+
+Open a YouTube video or a song in YouTube Music and choose **Offline downloads** in the Quiet Feed menu. The down arrow on the YouTube player opens the same screen. Check the title, then tap **Download video** or **Download audio**. Only download media you own or have permission to save.
+
+The transfer starts without playing through the item. Keep Quiet Feed open until it finishes. You can browse inside the app, cancel the transfer or check its status from Home. Tap **Offline** (the down arrow on iPhone) on Home to play a saved item without a connection. To delete one, tap Remove on Android or swipe left on iPhone. Clearing website data leaves downloads intact. Uninstalling the app removes them.
+
+The phone contacts YouTube directly using the video ID. These requests are visible to YouTube. Downloads use [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit) locally on iPhone and [youtubedl-android](https://github.com/yausername/youtubedl-android) with bundled yt-dlp on Android. No separate app, Premium account or download server is required. The downloader doesn't copy your web session. It needs a public, downloadable MP4 with sound or an M4A audio track. Live, protected, sign-in-only and separate-track-only video can fail. Availability can change when YouTube changes its site.
+
+Before distributing an Android build, review the GPLv3 terms for youtubedl-android, including licensing and corresponding source obligations. The dependency also bundles native tools for multiple CPU architectures and increases APK size.
 
 ## How many people use it
 
@@ -61,5 +71,7 @@ npm install --no-save --ignore-scripts playwright@1.56.1
 npx playwright install webkit
 node tests/filters.cjs
 ```
+
+After building the Android debug APK, run `python3 tests/offline.py` with FFmpeg and Python 3.11+ installed. It runs the packaged yt-dlp on the host against local MP4 and M4A fixtures, then compares the saved bytes.
 
 These use sample pages, not real accounts or live layouts.

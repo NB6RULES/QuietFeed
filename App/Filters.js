@@ -449,6 +449,22 @@
     const box = [...document.querySelectorAll('#player-container-id,.player-container,#movie_player,video')].map(e => e.getBoundingClientRect()).find(r => r.width > innerWidth * .9 && r.height > 80);
     return box ? box.top + ',' + Math.min(box.height,box.width * 9 / 16) : '0,' + innerWidth * 9 / 16;
   };
+  // Return an ID, never a page-supplied URL or downloader arguments.
+  if (current === 'youtube' || current === 'ytmusic') globalThis.quietFeedItem = () => {
+    const music = current === 'ytmusic';
+    const watch = url => {
+      if (url?.origin !== location.origin || url.pathname !== '/watch') return null;
+      const id = url.searchParams.get('v');
+      return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? id : null;
+    };
+    // The Music player can keep playing after you leave its watch page.
+    const link = music && document.querySelector('ytmusic-player-bar a[href*="/watch?"]');
+    const id = (link && watch(new URL(link.href))) || watch(new URL(location.href));
+    if (!id) return null;
+    const title = (music && document.querySelector('ytmusic-player-bar .title')?.textContent)
+      || document.title.replace(/ - YouTube( Music)?$/,'');
+    return {id,title:title.trim().slice(0,160) || id};
+  };
   globalThis.quietFeedToggle = () => {
     const v = document.querySelector('#movie_player video,video');
     if (!v) return 'paused';

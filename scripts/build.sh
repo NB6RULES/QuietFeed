@@ -5,7 +5,7 @@ version="${1:-$(python3 scripts/release.py next)}"
 build="${2:-1}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-xcodebuild -quiet -project QuietFeed.xcodeproj -target QuietFeed \
+xcodebuild -quiet -project QuietFeed.xcodeproj -scheme QuietFeed \
   -sdk iphoneos -configuration Release \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
