@@ -107,6 +107,14 @@ import CryptoKit
         if site.root == "youtube.com", let awake = try? String(contentsOf:Bundle.main.url(forResource:"Awake",withExtension:"js")!,encoding:.utf8) {
             controller.addUserScript(WKUserScript(source:awake,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         }
+        if site.id == "ytmusic", let taps = try? String(contentsOf:Bundle.main.url(forResource:"MusicTaps",withExtension:"js")!,encoding:.utf8) {
+            let enabled = values["directTaps"] != false
+            let setup = "globalThis.quietFeedDirectTaps = \(enabled);"
+            controller.addUserScript(WKUserScript(source:setup + taps,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
+            if web.url != nil {
+                web.evaluateJavaScript(setup, in:nil, in:.defaultClient, completionHandler:nil)
+            }
+        }
         controller.addUserScript(WKUserScript(source:code,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
         if web.url != nil {
             web.evaluateJavaScript("globalThis.quietFeedApply?.(" + config + ")", in:nil, in:.defaultClient, completionHandler:nil)

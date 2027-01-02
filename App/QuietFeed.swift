@@ -491,6 +491,7 @@ extension Updates {
 /// Everything in one place: jump to another app, and filter this one.
 struct Controls: View {
     let site: Site
+    @AppStorage("directMusicTaps") private var directMusicTaps = true
     var browser: Browser?
     var switchMusicSession: (() -> Void)?
     @State private var showOffline = false
@@ -520,6 +521,12 @@ struct Controls: View {
                     Button { showOffline = true } label: {
                         Label("Offline downloads",systemImage:"arrow.down.circle").font(.strong(17)).frame(minHeight:48)
                     }
+                }
+                if site.id == "ytmusic" {
+                    Toggle("Direct taps",isOn:$directMusicTaps)
+                        .tint(.switchedOn).frame(minHeight:52)
+                    Text("Activate Music controls as soon as you lift your finger. Turn off to use the website’s own touch handling.")
+                        .font(.plain(15)).foregroundColor(.soft)
                 }
                 if let browser, site.id == "ytmusic", let switchMusicSession {
                     Button(action:switchMusicSession) {
@@ -593,7 +600,12 @@ struct Reader: View {
     @State private var adsBefore: Bool?
     @State private var next: (() -> Void)?
 
-    private var settings: [String:Bool] { choices.settings(for:browser.site) }
+    @AppStorage("directMusicTaps") private var directMusicTaps = true
+    private var settings: [String:Bool] {
+        var values = choices.settings(for:browser.site)
+        if browser.site.id == "ytmusic" { values["directTaps"] = directMusicTaps }
+        return values
+    }
     private var needsButton: Bool {
         showButton || voiceOver || UIAccessibility.isSwitchControlRunning
     }

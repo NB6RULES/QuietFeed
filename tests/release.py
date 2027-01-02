@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as folder:
     test_file = pathlib.Path(folder) / 'fixture.zip'
     with zipfile.ZipFile(test_file, 'w') as zf:
         prefix = 'Payload/QuietFeed.app/'
-        for asset in ('Awake.js','Filters.js','Sites.json','AdRules.json','PrivacyInfo.xcprivacy'):
+        for asset in ('MusicTaps.js', 'Awake.js','Filters.js','Sites.json','AdRules.json','PrivacyInfo.xcprivacy'):
             zf.write(release.ROOT / 'App' / asset, prefix+asset)
         for asset in ('QuietFeed','Assets.car',*release.FONTS):
             zf.writestr(prefix+asset,b'fixture')
