@@ -85,7 +85,28 @@ import CryptoKit
             self.adRules = list
             self.rulesFailed = list == nil
             self.installAdRules()
-            self.web.load(URLRequest(url:self.startURL))
+            if self.site.id == "ytmusic", UserDefaults.standard.bool(forKey:"musicFixture") {
+                let html = """
+                <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                <body><ytmusic-app style="display:block;padding:42px">
+                <button style="padding:30px" id="song">Test song</button>
+                <button style="padding:30px" id="find">Search</button>
+                <input hidden id="query"><div id="events"></div></ytmusic-app>
+                <script>
+                const out=document.getElementById('events');
+                out.innerText=location.origin;
+                for(const type of ['touchstart','touchend','click']) {
+                  document.addEventListener(type, e=>{
+                    out.innerText+=' '+type+' '+e.isTrusted;
+                    if(type==='touchend'){e.preventDefault();e.stopImmediatePropagation()}
+                  }, {passive:false,capture:true});
+                }
+                document.getElementById('song').onclick=e=>e.target.textContent=e.target.textContent==='Test song'?'Test pause':'Test song';
+                document.getElementById('find').onclick=()=>{const q=document.getElementById('query');q.hidden=false;q.focus()};
+                </script>
+                """
+                self.web.loadHTMLString(html,baseURL:self.startURL)
+            } else { self.web.load(URLRequest(url:self.startURL)) }
         }
     }
 
@@ -114,22 +135,6 @@ import CryptoKit
             if web.url != nil {
                 web.evaluateJavaScript(setup, in:nil, in:.defaultClient, completionHandler:nil)
             }
-        }
-        if site.id == "ytmusic" {
-            let fixture = """
-            document.addEventListener('touchend', e=>{e.preventDefault();e.stopImmediatePropagation()}, {capture:true,passive:false});
-            const addSong = setInterval(()=>{
-              const app = document.querySelector('ytmusic-app');
-              if(!app) return;
-              clearInterval(addSong);
-              const btn=document.createElement('button');
-              btn.textContent="Test song";
-              btn.style.cssText="display:block;position:fixed;z-index:2147483645;left:50px;top:180px;width:200px;height:60px;";
-              btn.addEventListener('click',()=>btn.textContent=btn.textContent==="Test song"?"Test pause":"Test song");
-              app.prepend(btn);
-            },500);
-            """
-            controller.addUserScript(WKUserScript(source:fixture,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         }
         controller.addUserScript(WKUserScript(source:code,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.defaultClient))
         if web.url != nil {
