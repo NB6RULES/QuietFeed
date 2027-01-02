@@ -6,6 +6,7 @@ import CryptoKit
     let web: WKWebView
     let site: Site
     let startURL: URL
+    let temporaryMusic: Bool
     private(set) var requestedVideo: String?
     private let controller = WKUserContentController()
     private var settings: [String:Bool] = [:]
@@ -24,17 +25,22 @@ import CryptoKit
     /// YouTube only: "browse" for the feed, "player" for the view that keeps playing.
     let role: String?
 
-    init(site: Site, startURL: URL, player: Bool = false) {
+    init(site: Site, startURL: URL, player: Bool = false, temporaryMusic: Bool = false) {
+        self.temporaryMusic = site.id == "ytmusic" && temporaryMusic
         role = site.id == "youtube" ? (player ? "player" : "browse") : nil
         self.site = site
         self.startURL = startURL
         requestedVideo = player ? YouTubeLink.id(startURL) : nil
         let config = WKWebViewConfiguration()
+        // A fresh Music session leaves the shared YouTube sign-in and other
+        // sites intact. Switching back discards only the temporary store.
+        if self.temporaryMusic { config.websiteDataStore = .nonPersistent() }
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.userContentController = controller
-        // The tap that opened the video happened in the other view.
-        if player { config.mediaTypesRequiringUserActionForPlayback = [] }
+        // Music can start the audio after an asynchronous track lookup.
+        // In the video player the tap came from the separate feed view.
+        if player || site.id == "ytmusic" { config.mediaTypesRequiringUserActionForPlayback = [] }
         self.web = WKWebView(frame:.zero, configuration:config)
         super.init()
         // The right edge is reserved for the site menu, even after going back.
@@ -212,6 +218,12 @@ import CryptoKit
         if open.count > 3, let index = open.firstIndex(where:{ $0.site.id != "ytmusic" }) { open.remove(at:index) }
         return browser
     }
+    func switchMusicSession(_ browser: Browser) {
+        guard browser.site.id == "ytmusic", let index = open.firstIndex(where:{ $0 === browser }) else { return }
+        browser.web.pauseAllMediaPlayback(completionHandler:nil)
+        open[index] = Browser(site:browser.site,startURL:browser.site.url(),temporaryMusic:!browser.temporaryMusic)
+    }
+
     func pauseAll() {
         for browser in open { browser.web.pauseAllMediaPlayback(completionHandler:nil) }
     }

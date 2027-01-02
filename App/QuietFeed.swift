@@ -179,7 +179,7 @@ struct PlayerView: View {
         }
         .background { if !player.small { PageEdges(color:browser.pageColor) } }
         .sheet(isPresented:$showOffline) { OfflineView(browser:browser) }
-        .sheet(isPresented:$menu) { Controls(site:browser.site,browser:browser) { site,path in menu = false; go(site,path) } }
+        .sheet(isPresented:$menu) { Controls(site:browser.site,browser:browser,go:{ site,path in menu = false; go(site,path) }) }
         .onChange(of:browser.loads) { _ in player.settle() }
         .modifier(Outside(browser:browser))
     }
@@ -492,6 +492,7 @@ extension Updates {
 struct Controls: View {
     let site: Site
     var browser: Browser?
+    var switchMusicSession: (() -> Void)?
     @State private var showOffline = false
     var go: ((Site?,String?) -> Void)?
     @EnvironmentObject private var choices: Choices
@@ -519,6 +520,16 @@ struct Controls: View {
                     Button { showOffline = true } label: {
                         Label("Offline downloads",systemImage:"arrow.down.circle").font(.strong(17)).frame(minHeight:48)
                     }
+                }
+                if let browser, site.id == "ytmusic", let switchMusicSession {
+                    Button(action:switchMusicSession) {
+                        Label(browser.temporaryMusic ? "Return to saved session" : "Try a fresh Music session",
+                              systemImage:"arrow.clockwise").font(.strong(17)).frame(minHeight:44)
+                    }
+                    Text(browser.temporaryMusic
+                         ? "Music is using temporary site data. Returning discards this session."
+                         : "If taps stop working, reopen Music signed out. Your usual sign-in stays saved.")
+                        .font(.plain(15)).foregroundColor(.soft)
                 }
                 ForEach(site.groups,id:\.name) { group in
                     Text(group.name).font(.strong(15)).foregroundColor(.soft).padding(.top,22).padding(.bottom,4)
@@ -658,7 +669,13 @@ struct Reader: View {
             else if let adsBefore, adsBefore != settings["ads"] { browser.reload() }
             adsBefore = nil
         }) {
-            Controls(site:browser.site,browser:browser) { site,path in
+            Controls(site:browser.site,browser:browser,switchMusicSession:{
+                next = {
+                    Pool.shared.switchMusicSession(browser)
+                    go(browser.site,nil)
+                }
+                showMenu = false
+            }) { site,path in
                 if let site, site.id == browser.site.id { next = { browser.goHome() } }
                 else { next = { go(site,path) } }
                 showMenu = false
