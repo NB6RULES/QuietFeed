@@ -25,7 +25,10 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
       page.setDefaultTimeout(4000);
       page.on('pageerror', e => errors.push(e.message));
       const defaults = Object.fromEntries(site.groups.flatMap(g=>g.items.map(r=>[r.id,r.on])));
-      if (site.id === 'ytmusic') await page.addInitScript({path:'App/Awake.js'});
+      if (site.id === 'ytmusic') {
+        await page.addInitScript({path:'App/Awake.js'});
+        await page.addInitScript({path:'App/MusicTaps.js'});
+      }
       await page.addInitScript({content:'void '+script+'('+JSON.stringify(site)+','+JSON.stringify(defaults)+');'});
       await page.route('**/*', async route => {
         if (route.request().resourceType() !== 'document') return route.abort();
@@ -84,6 +87,50 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
           await page.locator('#library').tap();
           await page.locator('#play').tap();
           assert.deepEqual(await page.evaluate(()=>window.taps),['find','song','play','library','play']);
+          // Simulate a page consuming touchend before WebKit generates a
+          // click. Confirm the failure with the switch off, then verify one
+          // activation per real touch, including the same control twice.
+          await page.evaluate(()=>{
+            window.taps = [];
+            window.quietFeedDirectTaps = false;
+            document.querySelector('ytmusic-app').addEventListener('touchend',e=>{
+              if (!e.target.matches('input')) e.preventDefault();
+            },{passive:false});
+          });
+          await page.locator('#play').tap();
+          assert.deepEqual(await page.evaluate(()=>window.taps),[]);
+          await page.evaluate(()=>{ window.quietFeedDirectTaps = true; });
+          await page.locator('#play').tap();
+          await page.locator('#play').tap();
+          await page.locator('#song span').tap();
+          await page.locator('#find').tap();
+          await page.waitForTimeout(400);
+          assert.deepEqual(await page.evaluate(()=>window.taps),['play','play','song','find']);
+          if (engine === chromium) {
+            // Use real browser input for gestures that Playwright's tap()
+            // cannot produce. Hold and drag must never activate a song.
+            const client = await page.context().newCDPSession(page);
+            const song = await page.locator('#song').boundingBox();
+            const touch = (type,dy=0) => client.send('Input.dispatchTouchEvent',{
+              type,touchPoints:type==='touchEnd'?[]:[{x:song.x+36,y:song.y+26+dy}]
+            });
+            await touch('touchStart');
+            await page.waitForTimeout(550);
+            await touch('touchEnd');
+            await touch('touchStart');
+            await touch('touchMove',-18);
+            await touch('touchMove',-72);
+            await touch('touchEnd');
+            await page.waitForTimeout(200);
+            assert.deepEqual(await page.evaluate(()=>window.taps),['play','play','song','find']);
+            assert.ok(await page.evaluate(()=>scrollY>0));
+            await client.detach();
+          }
+          await page.evaluate(()=>{
+            document.querySelector('#song').insertAdjacentHTML('beforeend','<input id="query">');
+          });
+          await page.locator('#query').tap();
+          assert.equal(await page.evaluate(()=>document.activeElement.id),'query');
           await page.evaluate(()=>{ document.querySelector('ytmusic-app').remove(); scrollTo(0,0); });
         }
       } else assert.equal(await page.evaluate(()=>typeof window.quietFeedItem),'undefined');
