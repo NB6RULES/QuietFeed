@@ -160,7 +160,8 @@ struct OfflineView: View {
     @EnvironmentObject private var player: Player
     @Environment(\.dismiss) private var dismiss
     @State private var item: OfflineItem?
-    @State private var playing: OfflineItem?
+    @State private var playingAudio: OfflineItem?
+    @State private var videoHost = UIViewController()
     @State private var removing: OfflineItem?
     @State private var checking = true
 
@@ -263,7 +264,8 @@ struct OfflineView: View {
                         Button {
                             Pool.shared.pauseAll()
                             player.browser?.web.pauseAllMediaPlayback(completionHandler:nil)
-                            playing = entry
+                            if entry.music { playingAudio = entry }
+                            else { presentVideo(entry) }
                         } label: {
                             Label(entry.title,systemImage:entry.music ? "music.note" : "film")
                         }.swipeActions {
@@ -277,13 +279,37 @@ struct OfflineView: View {
             .confirmationDialog("Remove download?",isPresented:Binding(get:{ removing != nil },set:{ if !$0 { removing = nil } }),presenting:removing) { entry in
                 Button("Remove",role:.destructive) { library.remove(entry) }
             } message: { entry in Text(entry.title) }
-            .sheet(item:$playing) { entry in OfflinePlayer(item:entry) }
+            .background(VideoHost(controller:videoHost))
+            .sheet(item:$playingAudio) { entry in OfflineAudioPlayer(item:entry) }
             .task(id:retry) { await detect() }
         }
     }
+
+    // Present AVKit directly so its close button, transport controls and
+    // title share the system's full-screen visibility and tap behavior.
+    private func presentVideo(_ item: OfflineItem) {
+        guard videoHost.presentedViewController == nil else { return }
+        let controller = AVPlayerViewController()
+        controller.modalPresentationStyle = .fullScreen
+        controller.title = item.title
+        controller.player = AVPlayer(url:item.url)
+        videoHost.present(controller,animated:true) { controller.player?.play() }
+    }
 }
 
-private struct OfflinePlayer: View {
+private struct VideoHost: UIViewControllerRepresentable {
+    let controller: UIViewController
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        controller.view.isUserInteractionEnabled = false
+        controller.view.backgroundColor = .clear
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+private struct OfflineAudioPlayer: View {
     let item: OfflineItem
     @State private var player = AVPlayer()
     @Environment(\.dismiss) private var dismiss

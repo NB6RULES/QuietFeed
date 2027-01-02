@@ -1,0 +1,1 @@
+On iPhone, downloaded videos now open full screen. The controls hide as you watch. Tap the video to bring them back. If YouTube Music stops responding, choose “Try a fresh Music session” from the right-edge menu to reopen it without clearing your saved sign-in.
