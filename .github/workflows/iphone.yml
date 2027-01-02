@@ -20,3 +20,14 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tests/music-check.sh
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps webkit
+          node tests/music-live.cjs
