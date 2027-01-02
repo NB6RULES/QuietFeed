@@ -108,6 +108,11 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
           await tab.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body><ytm-mobile-topbar-renderer id="head">Head</ytm-mobile-topbar-renderer><div id="player-container-id" style="height:219px"><video></video></div><a id="v" href="/watch?v=9">Video</a><a id="c" href="/@channel">Channel</a>'}));
           await tab.goto('https://m.youtube.com/watch?v=1');
           await tab.waitForFunction(()=>!!window.quietFeedMini);
+          // A handled click can navigate away in WebKit. Check the player first.
+          assert.match(await tab.evaluate(()=>quietFeedMini(true)),/^-?[\d.]+,[\d.]+$/);
+          assert.equal(await tab.locator('#head').isVisible(),false);
+          await tab.evaluate(()=>quietFeedMini(false));
+          assert.equal(await tab.locator('#head').isVisible(),true);
           const stopped = await tab.evaluate(()=>['v','c'].map(id=>{
             const click = new MouseEvent('click',{bubbles:true,cancelable:true,composed:true});
             // Handled clicks never reach the page.
@@ -118,10 +123,6 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
             return !reached;
           }));
           assert.deepEqual(stopped,role === 'browse' ? [true,false] : [false,true],role);
-          assert.match(await tab.evaluate(()=>quietFeedMini(true)),/^-?[\d.]+,[\d.]+$/);
-          assert.equal(await tab.locator('#head').isVisible(),false);
-          await tab.evaluate(()=>quietFeedMini(false));
-          assert.equal(await tab.locator('#head').isVisible(),true);
           await tab.close();
         }
         // Sponsor segments are skipped once, then left alone.

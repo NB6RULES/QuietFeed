@@ -1,0 +1,1 @@
+On iPhone, Offline now checks the video you opened, even when it’s playing in the small window. You can also paste a YouTube share link into Offline from Home. Quiet Feed can now combine separate video and audio tracks when a compatible single file isn’t available.
