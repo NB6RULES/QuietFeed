@@ -6,6 +6,7 @@ import CryptoKit
     let web: WKWebView
     let site: Site
     let startURL: URL
+    let temporaryMusic: Bool
     private(set) var requestedVideo: String?
     private let controller = WKUserContentController()
     private var settings: [String:Bool] = [:]
@@ -24,17 +25,22 @@ import CryptoKit
     /// YouTube only: "browse" for the feed, "player" for the view that keeps playing.
     let role: String?
 
-    init(site: Site, startURL: URL, player: Bool = false) {
+    init(site: Site, startURL: URL, player: Bool = false, temporaryMusic: Bool = false) {
+        self.temporaryMusic = site.id == "ytmusic" && temporaryMusic
         role = site.id == "youtube" ? (player ? "player" : "browse") : nil
         self.site = site
         self.startURL = startURL
         requestedVideo = player ? YouTubeLink.id(startURL) : nil
         let config = WKWebViewConfiguration()
+        // A fresh Music session leaves the shared YouTube sign-in and other
+        // sites intact. Switching back discards only the temporary store.
+        if self.temporaryMusic { config.websiteDataStore = .nonPersistent() }
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.userContentController = controller
-        // The tap that opened the video happened in the other view.
-        if player { config.mediaTypesRequiringUserActionForPlayback = [] }
+        // Music can start the audio after an asynchronous track lookup.
+        // In the video player the tap came from the separate feed view.
+        if player || site.id == "ytmusic" { config.mediaTypesRequiringUserActionForPlayback = [] }
         self.web = WKWebView(frame:.zero, configuration:config)
         super.init()
         // The right edge is reserved for the site menu, even after going back.
@@ -85,34 +91,9 @@ import CryptoKit
 
     private func installAdRules() {
         controller.removeAllContentRuleLists()
-        if UserDefaults.standard.string(forKey:"musicCheck") == "plain" { return }
         if let adRules, settings["ads"] == true { controller.add(adRules) }
     }
 
-#if targetEnvironment(simulator)
-    private func musicCheck(_ mode: String) {
-        let source = """
-        (() => {
-          if (location.hostname !== 'music.youtube.com') return;
-          const brief = el => el?.nodeName+'#'+el?.id+'.'+el?.classList?.[0];
-          const record = (...msg)=>window.webkit.messageHandlers.musicLog.postMessage(msg.join(' '));
-          for(const name of ['touchstart','touchend','pointerdown','pointerup','touchcancel','mousedown','click','tap','focusin']) {
-            window.addEventListener(name, e => {
-              record('capture',name,brief(e.target), e.isTrusted, e.defaultPrevented);
-              setTimeout(()=>record('result',name,brief(document.activeElement),e.defaultPrevented),150);
-            },{capture:true,passive:true});
-            window.addEventListener(name,e=>record('bubble',name,e.defaultPrevented),{passive:true});
-          }
-          setTimeout(()=>{
-            record('layout', innerWidth,innerHeight,document.readyState,document.title.slice(0,35));
-            for(const [x,y] of [[.57,.04],[.09,.04],[.3,.5]]) record('stack',x,y,document.elementsFromPoint(x*innerWidth,y*innerHeight).slice(0,10).map(brief));
-            record('dialogs', [...document.querySelectorAll('[role=dialog],dialog,[inert],tp-yt-iron-overlay-backdrop')].map(el=>brief(el)+':'+el.getBoundingClientRect().width));
-          },10000);
-        })();
-        """
-        controller.addUserScript(WKUserScript(source:source,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
-    }
-#endif
     func configure(_ values: [String:Bool]) {
         guard settings != values else { return }
         settings = values
@@ -123,14 +104,6 @@ import CryptoKit
         let config = String(decoding:try! JSONEncoder().encode(values), as:UTF8.self)
         let code = "void " + script + "(" + model + "," + config + ");"
         controller.removeAllUserScripts()
-#if targetEnvironment(simulator)
-        if site.id == "ytmusic", let mode = UserDefaults.standard.string(forKey:"musicCheck") {
-            controller.removeScriptMessageHandler(forName:"musicLog")
-            controller.add(MusicLog(mode),name:"musicLog")
-            musicCheck(mode)
-            if mode == "plain" { return }
-        }
-#endif
         if site.root == "youtube.com", let awake = try? String(contentsOf:Bundle.main.url(forResource:"Awake",withExtension:"js")!,encoding:.utf8) {
             controller.addUserScript(WKUserScript(source:awake,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         }
@@ -245,6 +218,12 @@ import CryptoKit
         if open.count > 3, let index = open.firstIndex(where:{ $0.site.id != "ytmusic" }) { open.remove(at:index) }
         return browser
     }
+    func switchMusicSession(_ browser: Browser) {
+        guard browser.site.id == "ytmusic", let index = open.firstIndex(where:{ $0 === browser }) else { return }
+        browser.web.pauseAllMediaPlayback(completionHandler:nil)
+        open[index] = Browser(site:browser.site,startURL:browser.site.url(),temporaryMusic:!browser.temporaryMusic)
+    }
+
     func pauseAll() {
         for browser in open { browser.web.pauseAllMediaPlayback(completionHandler:nil) }
     }
@@ -382,16 +361,3 @@ enum Sponsors {
         return "[" + pairs.joined(separator:",") + "]"
     }
 }
-
-#if targetEnvironment(simulator)
-private final class MusicLog: NSObject, WKScriptMessageHandler {
-    let mode: String
-    var entries = ""
-    init(_ mode: String) { self.mode = mode }
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.securityOrigin.host == "music.youtube.com", let text = message.body as? String, entries.count < 10000 else { return }
-        entries += "MUSIC " + mode + " " + String(text.prefix(480)) + "\n"
-        try? entries.write(to:URL.documentsDirectory.appendingPathComponent("music-" + mode + ".txt"),atomically:true,encoding:.utf8)
-    }
-}
-#endif
