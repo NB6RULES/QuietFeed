@@ -122,41 +122,43 @@
 
   // Press and hold the video for 2× speed, as in the YouTube app.
   const playerArea = '#player-container-id,.player-container,#movie_player';
-  let holdTimer = 0, holding = false, held = 1, holdX = 0, holdY = 0;
-  document.addEventListener('pointerdown',e => {
-    if (current !== 'youtube' || mini || !e.isPrimary || !e.target.closest?.(playerArea) || !mainVideo() || mainVideo().paused) return;
-    holdX = e.clientX; holdY = e.clientY;
-    holdTimer = setTimeout(() => {
+  if (current === 'youtube') {
+    let holdTimer = 0, holding = false, held = 1, holdX = 0, holdY = 0;
+    document.addEventListener('pointerdown',e => {
+      if (mini || !e.isPrimary || !e.target.closest?.(playerArea) || !mainVideo() || mainVideo().paused) return;
+      holdX = e.clientX; holdY = e.clientY;
+      holdTimer = setTimeout(() => {
+        const v = mainVideo();
+        if (!v) return;
+        holding = true;
+        held = v.playbackRate;
+        v.playbackRate = 2;
+        clearTimeout(noteTimer);
+        note.textContent = '2× speed';
+        note.hidden = false;
+      },450);
+    },true);
+    document.addEventListener('pointermove',e => {
+      if (!holding && holdTimer && Math.hypot(e.clientX - holdX,e.clientY - holdY) > 12) { clearTimeout(holdTimer); holdTimer = 0; }
+    },true);
+    const release = e => {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      if (!holding) return;
+      holding = false;
       const v = mainVideo();
-      if (!v) return;
-      holding = true;
-      held = v.playbackRate;
-      v.playbackRate = 2;
-      clearTimeout(noteTimer);
-      note.textContent = '2× speed';
-      note.hidden = false;
-    },450);
-  },true);
-  document.addEventListener('pointermove',e => {
-    if (!holding && holdTimer && Math.hypot(e.clientX - holdX,e.clientY - holdY) > 12) { clearTimeout(holdTimer); holdTimer = 0; }
-  },true);
-  const release = e => {
-    clearTimeout(holdTimer);
-    holdTimer = 0;
-    if (!holding) return;
-    holding = false;
-    const v = mainVideo();
-    if (v) v.playbackRate = held;
-    note.hidden = true;
-    // The finger lifting shouldn't also pause the video or show its controls.
-    const swallow = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-    for (const type of ['click','touchend','mouseup']) document.addEventListener(type,swallow,{capture:true,once:true});
-    setTimeout(() => { for (const type of ['click','touchend','mouseup']) document.removeEventListener(type,swallow,true); },400);
-    e?.preventDefault?.();
-  };
-  document.addEventListener('pointerup',release,true);
-  document.addEventListener('pointercancel',release,true);
-  document.addEventListener('contextmenu',e => { if (holding || holdTimer) e.preventDefault(); },true);
+      if (v) v.playbackRate = held;
+      note.hidden = true;
+      // The finger lifting shouldn't also pause the video or show its controls.
+      const swallow = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      for (const type of ['click','touchend','mouseup']) document.addEventListener(type,swallow,{capture:true,once:true});
+      setTimeout(() => { for (const type of ['click','touchend','mouseup']) document.removeEventListener(type,swallow,true); },400);
+      e?.preventDefault?.();
+    };
+    document.addEventListener('pointerup',release,true);
+    document.addEventListener('pointercancel',release,true);
+    document.addEventListener('contextmenu',e => { if (holding || holdTimer) e.preventDefault(); },true);
+  }
 
   function placePip() {
     const box = canPip && current === 'youtube' && site.role === 'player' && !mini && !parked &&
@@ -180,7 +182,8 @@
   note.className = 'note';
   note.hidden = true;
   note.setAttribute('role','status');
-  shadow.append(guard,note,pip,speed,speedMenu);
+  if (current === 'youtube') shadow.append(guard,note,pip,speed,speedMenu);
+  else shadow.append(guard);
   document.documentElement.append(style,host);
   host.id = 'quiet-feed-guard';
   const marker = 'data-quietfeed-hide';
@@ -310,7 +313,7 @@
         if (!v.paused && (parked || v.closest('['+marker+']') || (p.ads && v.closest('ytd-ad-slot-renderer,ytm-ad-slot-renderer,shreddit-ad-post,[data-testid="placementTracking"]')))) v.pause();
       }
     }
-    placePip();
+    if (current === 'youtube') placePip();
     if (!['youtube','ytmusic'].includes(current) || parked) return;
     if (p.skip) {
       // Some ads have no Skip button. Move those to their end.
@@ -346,6 +349,11 @@
     const p = prefs[current];
     const active = allRules.filter(r => p[r.id]);
     const css = ['['+marker+'],['+nagMarker+']{display:none!important}'];
+    // Music delegates taps from custom elements. Tell WebKit these controls
+    // are clickable without consuming touch events or blocking scroll/zoom.
+    if (current === 'ytmusic') {
+      css.push('ytmusic-responsive-list-item-renderer,ytmusic-two-row-item-renderer,ytmusic-play-button-renderer,ytmusic-player-bar button,tp-yt-paper-icon-button,yt-icon-button,[role="button"],[role="tab"],a[href]{cursor:pointer;touch-action:manipulation}');
+    }
     if (p.ads) css.push(commonAds+'{display:none!important}');
     const homePage = current === 'youtube' ? path === '/' && !location.search.includes('search_query=') : true;
     const messaging = /^\/(?:direct|messag(?:es|ing)|inbox|chat)(?:\/|$)/.test(path);
@@ -373,6 +381,7 @@
     }
     parked = !!blocked;
     guard.hidden = !parked;
+    if (current === 'ytmusic') host.hidden = !parked;
 
     if (parked) {
       title.textContent = blocked.label.replace(/^Hide /,'') + ' paused';

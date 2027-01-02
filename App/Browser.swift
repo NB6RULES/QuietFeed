@@ -223,6 +223,7 @@ struct Page: UIViewRepresentable {
     let onGesture: (SiteGesture) -> Void
     /// Leaves media playing when the page goes off screen.
     var keepsPlaying = false
+    var useWebViewGestures = true
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onGesture: (SiteGesture) -> Void
@@ -252,6 +253,9 @@ struct Page: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onGesture: onGesture) }
 
     func makeUIView(context: Context) -> WKWebView {
+        // Music uses the narrow UIKit strips outside the web view. Keep its
+        // scroll and tap recognizers independent, including on a cached page.
+        guard useWebViewGestures else { return web }
         for edge in [UIRectEdge.left, .right] {
             let pan = UIScreenEdgePanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipe(_:)))
             pan.edges = edge

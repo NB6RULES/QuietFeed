@@ -25,6 +25,7 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
       page.setDefaultTimeout(4000);
       page.on('pageerror', e => errors.push(e.message));
       const defaults = Object.fromEntries(site.groups.flatMap(g=>g.items.map(r=>[r.id,r.on])));
+      if (site.id === 'ytmusic') await page.addInitScript({path:'App/Awake.js'});
       await page.addInitScript({content:'void '+script+'('+JSON.stringify(site)+','+JSON.stringify(defaults)+');'});
       await page.route('**/*', async route => {
         if (route.request().resourceType() !== 'document') return route.abort();
@@ -56,6 +57,34 @@ const keys = ['shorts','samples','reels','reels','foryou','explore','popular'];
             '<ytmusic-player-bar><a href="/watch?v=abcdefghijk"><span class="title">My song</span></a></ytmusic-player-bar>'));
           assert.deepEqual(await item(),{id:'abcdefghijk',title:'My song'});
           await page.evaluate(()=>document.querySelector('ytmusic-player-bar').remove());
+          // Send touchscreen input, including a nested target with a delegated
+          // click handler. A script-driven .click() would miss hit-test bugs.
+          await page.evaluate(()=>{
+            document.body.insertAdjacentHTML('beforeend',`
+              <ytmusic-app style="display:block;height:1500px">
+                <yt-icon-button id="find" style="display:block;padding:16px">Search</yt-icon-button>
+                <ytmusic-responsive-list-item-renderer id="song" style="display:block;padding:16px">
+                  <span>Song title</span>
+                </ytmusic-responsive-list-item-renderer>
+                <ytmusic-player-bar style="position:fixed;left:24px;bottom:24px">
+                  <button id="play">Play</button>
+                </ytmusic-player-bar>
+                <button id="library" style="margin-top:1100px">Library</button>
+              </ytmusic-app>`);
+            window.taps = [];
+            document.querySelector('ytmusic-app').addEventListener('click',e=>{
+              window.taps.push(e.target.closest('[id]').id);
+            });
+          });
+          assert.equal(await page.locator('#quiet-feed-guard').isVisible(),false);
+          assert.equal(await page.locator('#song').evaluate(el=>getComputedStyle(el).cursor),'pointer');
+          await page.locator('#find').tap();
+          await page.locator('#song span').tap();
+          await page.locator('#play').tap();
+          await page.locator('#library').tap();
+          await page.locator('#play').tap();
+          assert.deepEqual(await page.evaluate(()=>window.taps),['find','song','play','library','play']);
+          await page.evaluate(()=>{ document.querySelector('ytmusic-app').remove(); scrollTo(0,0); });
         }
       } else assert.equal(await page.evaluate(()=>typeof window.quietFeedItem),'undefined');
       await visible('#organic');
