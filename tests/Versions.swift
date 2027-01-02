@@ -1,6 +1,17 @@
 import Foundation
 @main enum Versions {
     static func main() throws {
+        for link in ["https://m.youtube.com/watch?list=abc&v=a-b_c123456&t=60",
+                     "https://youtu.be/a-b_c123456?si=abc", "https://www.youtube.com/shorts/a-b_c123456",
+                     "https://music.youtube.com/watch?v=a-b_c123456", "https://youtube.com/live/a-b_c123456",
+                     "https://www.youtube-nocookie.com/embed/a-b_c123456"] {
+            precondition(YouTubeLink.id(URL(string:link)) == "a-b_c123456")
+        }
+        for link in ["https://youtube.com.example.org/watch?v=a-b_c123456", "https://youtu.be/short",
+                     "https://youtube.com/watch?v=../bad", "https://youtube.com/playlist?list=a-b_c123456",
+                     "file://youtube.com/watch?v=a-b_c123456"] {
+            precondition(YouTubeLink.id(URL(string:link)) == nil)
+        }
         // The page gets normal scrolling and short or cancelled edge drags.
         precondition(SiteGesture.action(fromRight:true,dx:-80,dy:6,canGoBack:true) == .menu)
         precondition(SiteGesture.action(fromRight:false,dx:90,dy:-10,canGoBack:true) == .back)

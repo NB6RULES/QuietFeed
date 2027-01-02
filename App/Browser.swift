@@ -6,6 +6,7 @@ import CryptoKit
     let web: WKWebView
     let site: Site
     let startURL: URL
+    private(set) var requestedVideo: String?
     private let controller = WKUserContentController()
     private var settings: [String:Bool] = [:]
     private var adRules: WKContentRuleList?
@@ -27,6 +28,7 @@ import CryptoKit
         role = site.id == "youtube" ? (player ? "player" : "browse") : nil
         self.site = site
         self.startURL = startURL
+        requestedVideo = player ? YouTubeLink.id(startURL) : nil
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
@@ -49,6 +51,7 @@ import CryptoKit
                     // Search, for example, belongs in the feed view.
                     guard let url = view.url, self.address == self.site.domain else { return }
                     let path = url.path + (url.query.map { "?" + $0 } ?? "")
+                    if self.role == "player", let id = YouTubeLink.id(url) { self.requestedVideo = id }
                     self.lookUpSponsors(url)
                     if self.role == "player", url.path != "/watch" { Self.command?(self,"leave",path) }
                     // A video YouTube opened by itself, such as autoplay or a link
@@ -106,7 +109,12 @@ import CryptoKit
 
     /// Like tapping the selected tab in a native app.
     func goHome() { failure = nil; web.load(URLRequest(url:site.url())) }
-    func open(_ path: String) { failure = nil; web.load(URLRequest(url:site.url(path))) }
+    func open(_ path: String) {
+        failure = nil
+        let url = site.url(path)
+        if role == "player" { requestedVideo = YouTubeLink.id(url) }
+        web.load(URLRequest(url:url))
+    }
 
     func reload() {
         failure = nil

@@ -1,5 +1,32 @@
 import SwiftUI
 
+// Shared links, the native player and the WebView all use the same ID check.
+// No URL supplied by the page or clipboard goes to the downloader.
+enum YouTubeLink {
+    static func valid(_ value: String?) -> String? {
+        guard let value, value.utf8.count == 11,
+              value.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil else { return nil }
+        return value
+    }
+
+    static func id(_ url: URL?) -> String? {
+        guard let url, ["http","https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host?.lowercased() else { return nil }
+        let parts = url.path.split(separator:"/")
+        if host == "youtu.be" || host == "www.youtu.be" {
+            return parts.count == 1 ? valid(String(parts[0])) : nil
+        }
+        guard ["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com",
+               "youtube-nocookie.com","www.youtube-nocookie.com"].contains(host) else { return nil }
+        if parts.count == 2, ["shorts","live","embed","v"].contains(String(parts[0])) {
+            return valid(String(parts[1]))
+        }
+        guard parts == ["watch"] else { return nil }
+        let query = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems
+        return valid(query?.first(where:{ $0.name == "v" })?.value)
+    }
+}
+
 enum SiteGesture {
     case menu, back, allSites
 

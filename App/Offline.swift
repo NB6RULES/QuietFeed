@@ -41,6 +41,85 @@ struct OfflineItem: Identifiable {
 
     func cancel() { task?.cancel() }
 
+    private func download(_ stream: YouTubeKit.Stream, to url: URL) async throws {
+        guard stream.url.scheme == "https" else { throw URLError(.unsupportedURL) }
+        try Task.checkCancellation()
+        try await stream.waitUntilAvailable()
+        let (file,response) = try await URLSession.shared.download(from:stream.url)
+        defer { try? FileManager.default.removeItem(at:file) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        try Task.checkCancellation()
+        // Give AVFoundation the actual media extension, not URLSession's .tmp.
+        try FileManager.default.moveItem(at:file,to:url)
+    }
+
+    private func validate(_ url: URL, music: Bool) async throws {
+        let asset = AVURLAsset(url:url)
+        let playable = try await asset.load(.isPlayable)
+        let tracks = try await asset.load(.tracks)
+        guard playable, tracks.contains(where:{ $0.mediaType == .audio }),
+              music || tracks.contains(where:{ $0.mediaType == .video })
+        else { throw URLError(.cannotDecodeContentData) }
+    }
+
+    // A video may only have separate audio and video streams. Join them on
+    // the phone without re-encoding or waiting for playback.
+    private func combine(video: URL, audio: URL, output: URL) async throws {
+        let composition = AVMutableComposition()
+        for (file,type) in [(video,AVMediaType.video),(audio,AVMediaType.audio)] {
+            let asset = AVURLAsset(url:file)
+            guard let track = try await asset.loadTracks(withMediaType:type).first,
+                  let destination = composition.addMutableTrack(withMediaType:type,preferredTrackID:kCMPersistentTrackID_Invalid)
+            else { throw URLError(.cannotDecodeContentData) }
+            let range = try await track.load(.timeRange)
+            try destination.insertTimeRange(range,of:track,at:.zero)
+            if type == .video { destination.preferredTransform = try await track.load(.preferredTransform) }
+        }
+        guard let exporter = AVAssetExportSession(asset:composition,presetName:AVAssetExportPresetPassthrough)
+        else { throw URLError(.cannotDecodeContentData) }
+        exporter.outputURL = output
+        exporter.outputFileType = .mp4
+        try Task.checkCancellation()
+        await withTaskCancellationHandler {
+            await exporter.export()
+        } onCancel: { exporter.cancelExport() }
+        guard exporter.status == .completed else { throw URLError(.cannotDecodeContentData) }
+    }
+
+    private func prepare(_ item: OfflineItem, in folder: URL) async throws -> String {
+        let video = YouTube(videoID:item.id,methods:[.local])
+        let streams = try await video.streams.filter { $0.isNativelyPlayable }
+        let title = item.title == item.id ? (try? await video.metadata?.title) ?? item.title : item.title
+        let output = folder.appendingPathComponent(item.name)
+        let audio = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
+        let videos = streams.filter { $0.fileExtension == .mp4 }
+        let direct = item.music ? audio : videos.filterVideoAndAudio().highestResolutionStream()
+        if let direct {
+            do {
+                message = "Downloading…"
+                try await download(direct,to:output)
+                try await validate(output,music:item.music)
+                return title
+            } catch {
+                try Task.checkCancellation()
+                guard !item.music, audio != nil, !videos.filterVideoOnly().isEmpty else { throw error }
+                try? FileManager.default.removeItem(at:output)
+            }
+        }
+        guard !item.music, let audio, let picture = videos.filterVideoOnly().highestResolutionStream()
+        else { throw URLError(.unsupportedURL) }
+        let pictureFile = folder.appendingPathComponent("picture.mp4")
+        let audioFile = folder.appendingPathComponent("sound.m4a")
+        message = "Downloading video…"
+        try await download(picture,to:pictureFile)
+        message = "Downloading audio…"
+        try await download(audio,to:audioFile)
+        message = "Combining video and audio…"
+        try await combine(video:pictureFile,audio:audioFile,output:output)
+        try await validate(output,music:false)
+        return title
+    }
+
     func save(_ item: OfflineItem) {
         guard current == nil, !saved.contains(where:{ $0.name == item.name }) else { return }
         current = item
@@ -48,24 +127,11 @@ struct OfflineItem: Identifiable {
         task = Task {
             defer { current = nil; task = nil }
             do {
-                let streams = try await YouTube(videoID:item.id,methods:[.local]).streams
-                    .filter { $0.isNativelyPlayable }
-                let stream = item.music
-                    ? streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
-                    : streams.filterVideoAndAudio().filter { $0.fileExtension == .mp4 }.highestResolutionStream()
-                guard let stream, stream.url.scheme == "https" else { throw URLError(.unsupportedURL) }
-                try await stream.waitUntilAvailable()
-                try Task.checkCancellation()
-                message = "Downloading…"
-                let (temp,response) = try await URLSession.shared.download(from:stream.url)
-                defer { try? FileManager.default.removeItem(at:temp) }
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                let asset = AVURLAsset(url:temp)
-                let playable = try await asset.load(.isPlayable)
-                let tracks = try await asset.load(.tracks)
-                guard playable, tracks.contains(where:{ $0.mediaType == .audio }),
-                      item.music || tracks.contains(where:{ $0.mediaType == .video })
-                else { throw URLError(.cannotDecodeContentData) }
+                let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
+                defer { try? FileManager.default.removeItem(at:work) }
+                let title = try await prepare(item,in:work)
+                let temp = work.appendingPathComponent(item.name)
                 try Task.checkCancellation()
                 var folder = Self.directory
                 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
@@ -73,11 +139,16 @@ struct OfflineItem: Identifiable {
                 flags.isExcludedFromBackup = true
                 try folder.setResourceValues(flags)
                 try FileManager.default.moveItem(at:temp,to:item.url)
-                UserDefaults.standard.set(item.title,forKey:item.key)
-                saved.insert(item,at:0)
+                UserDefaults.standard.set(title,forKey:item.key)
+                saved.insert(OfflineItem(id:item.id,title:title,music:item.music),at:0)
                 message = "Saved on this iPhone."
             } catch {
-                message = Task.isCancelled ? "Cancelled." : "Couldn’t save this item. Check availability, connection and storage."
+                if Task.isCancelled { message = "Cancelled." }
+                else if let urlError = error as? URLError, urlError.code == .unsupportedURL {
+                    message = "No compatible download was available for this item."
+                } else if let fileError = error as? CocoaError, fileError.code == .fileWriteOutOfSpace {
+                    message = "Free up some space on your iPhone and try again."
+                } else { message = "Couldn’t download this item. Check your connection or try another video." }
             }
         }
     }
@@ -93,6 +164,82 @@ struct OfflineView: View {
     @State private var removing: OfflineItem?
     @State private var checking = true
 
+    @State private var link = ""
+    @State private var retry = 0
+
+    private var source: Browser? {
+        // YouTube's feed and the video floating over it are separate WebViews.
+        if browser?.site.id == "youtube", let active = player.browser { return active }
+        return browser
+    }
+
+    private var selection: OfflineItem? {
+        let input = link.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !input.isEmpty else { return item }
+        guard let url = URL(string:input), let id = YouTubeLink.id(url) else { return nil }
+        return OfflineItem(id:id,title:id,music:source?.site.id == "ytmusic" || url.host?.lowercased() == "music.youtube.com")
+    }
+
+    @MainActor private func detect() async {
+        guard let source else { checking = false; return }
+        checking = true
+        item = nil
+        let music = source.site.id == "ytmusic"
+        let web = source.web
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds:400_000_000) }
+            guard !Task.isCancelled else { return }
+            let native = YouTubeLink.id(web.url)
+            let requested = source.requestedVideo
+            if !music, let id = (web.isLoading ? requested : nil) ?? native ?? requested {
+                let label = id == native ? (web.title ?? "").replacingOccurrences(of:" - YouTube",with:"") : ""
+                item = OfflineItem(id:id,title:label.isEmpty ? id : label,music:false)
+                break
+            }
+            // The Music player can remain active on a search or library page.
+            let js = """
+            (() => {
+              const data = document.querySelector('#movie_player')?.getVideoData?.();
+              return data?.video_id ? {id:data.video_id, title:data.title || document.title} : null;
+            })()
+            """
+            let active = try? await web.evaluateJavaScript(js,in:nil,in:.page) as? [String:String]
+            let page = try? await web.evaluateJavaScript("globalThis.quietFeedItem?.()",in:nil,in:.defaultClient) as? [String:String]
+            guard !Task.isCancelled else { return }
+            if let id = YouTubeLink.valid(active?["id"]) ?? YouTubeLink.valid(page?["id"]) ?? native {
+                let title = active?["title"] ?? page?["title"] ?? web.title ?? id
+                item = OfflineItem(id:id,title:String(title.prefix(160)),music:music)
+                break
+            }
+        }
+        checking = false
+    }
+
+    private var download: some View {
+        Section {
+            if let selected = selection {
+                Text(selected.title)
+                if library.saved.contains(where:{ $0.name == selected.name }) {
+                    Label("Already saved",systemImage:"checkmark")
+                } else {
+                    Button { library.save(selected) } label: {
+                        Label(selected.music ? "Download audio" : "Download video",systemImage:"arrow.down.circle")
+                    }
+                }
+            } else if !link.isEmpty {
+                Text("Enter a YouTube video or song link.").foregroundColor(.secondary)
+            } else if source != nil {
+                if checking { ProgressView("Checking player…") }
+                else {
+                    Text("Couldn’t identify the current video or song. Paste its link below or try again.")
+                    Button("Check player again") { retry += 1 }
+                }
+            }
+            TextField("Paste a YouTube link",text:$link)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+        } footer: { Text("Only save media you have permission to download.") }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -107,20 +254,7 @@ struct OfflineView: View {
                         }
                     }
                 } else {
-                    if browser != nil {
-                        Section {
-                            if let item {
-                                Text(item.title)
-                                if library.saved.contains(where:{ $0.name == item.name }) {
-                                    Label("Already saved",systemImage:"checkmark")
-                                } else {
-                                    Button { library.save(item) } label: {
-                                        Label(item.music ? "Download audio" : "Download video",systemImage:"arrow.down.circle")
-                                    }
-                                }
-                            } else { Text(checking ? "Checking player…" : "Open a video or song to download it.") }
-                        } footer: { Text("Only save media you have permission to download.") }
-                    }
+                    download
                     if !library.message.isEmpty { Text(library.message).foregroundColor(.secondary) }
                 }
                 Section("On this iPhone") {
@@ -144,13 +278,7 @@ struct OfflineView: View {
                 Button("Remove",role:.destructive) { library.remove(entry) }
             } message: { entry in Text(entry.title) }
             .sheet(item:$playing) { entry in OfflinePlayer(item:entry) }
-            .task {
-                defer { checking = false }
-                guard let browser,
-                      let result = try? await browser.web.evaluateJavaScript("globalThis.quietFeedItem?.()",in:nil,in:.defaultClient) as? [String:String],
-                      let id = result["id"], id.range(of:"^[a-zA-Z0-9_-]{11}$",options:.regularExpression) != nil, id.count == 11 else { return }
-                item = OfflineItem(id:id,title:result["title"] ?? id,music:browser.site.id == "ytmusic")
-            }
+            .task(id:retry) { await detect() }
         }
     }
 }

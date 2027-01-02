@@ -32,11 +32,11 @@ Filters depend on each site's markup, so they can miss something or hide the wro
 
 ## Offline downloads (experimental)
 
-Open a YouTube video or a song in YouTube Music and choose **Offline downloads** in the Quiet Feed menu. The down arrow on the YouTube player opens the same screen. Check the title, then tap **Download video** or **Download audio**. Only download media you own or have permission to save.
+Open a YouTube video or a song in YouTube Music and choose **Offline downloads** in the Quiet Feed menu. The down arrow on the YouTube player opens the same screen. On iPhone you can also paste a YouTube share link in Offline, including from Home. Check the title or video ID, then tap **Download video** or **Download audio**. Only download media you own or have permission to save.
 
 The transfer starts without playing through the item. Keep Quiet Feed open until it finishes. You can browse inside the app, cancel the transfer or check its status from Home. Tap **Offline** (the down arrow on iPhone) on Home to play a saved item without a connection. To delete one, tap Remove on Android or swipe left on iPhone. Clearing website data leaves downloads intact. Uninstalling the app removes them.
 
-The phone contacts YouTube directly using the video ID. These requests are visible to YouTube. Downloads use [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit) locally on iPhone and [youtubedl-android](https://github.com/yausername/youtubedl-android) with bundled yt-dlp on Android. No separate app, Premium account or download server is required. The downloader doesn't copy your web session. It needs a public, downloadable MP4 with sound or an M4A audio track. Live, protected, sign-in-only and separate-track-only video can fail. Availability can change when YouTube changes its site.
+The phone contacts YouTube directly using the video ID. These requests are visible to YouTube. Downloads use [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit) locally on iPhone and [youtubedl-android](https://github.com/yausername/youtubedl-android) with bundled yt-dlp on Android. No separate app, Premium account or download server is required. The downloader doesn't copy your web session. It needs a public, downloadable MP4 with sound or an M4A audio track. On iPhone, Quiet Feed can also combine separate compatible MP4 and M4A tracks. Live, protected and sign-in-only videos can fail. Availability can change when YouTube changes its site.
 
 Before distributing an Android build, review the GPLv3 terms for youtubedl-android, including licensing and corresponding source obligations. The dependency also bundles native tools for multiple CPU architectures and increases APK size.
 
